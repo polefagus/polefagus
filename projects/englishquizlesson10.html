@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>English Lesson 10 — 3D Game</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; font-family:'Segoe UI',system-ui,Arial,sans-serif; background:#0a0e1a; color:#fff; }
+  #app { position:relative; width:100vw; height:100vh; }
+
+  /* ===== 3D сцена ===== */
+  #scene3d { position:absolute; inset:0; z-index:1; }
+  #scene3d canvas { display:block; width:100%; height:100%; }
+
+  /* ===== UI ===== */
+  .ui { position:absolute; inset:0; z-index:10; pointer-events:none; display:flex; flex-direction:column; }
+  .ui > * { pointer-events:auto; }
+
+  /* Верхняя панель */
+  .topbar {
+    display:flex; justify-content:space-between; align-items:center;
+    padding:10px 14px; gap:8px; flex-wrap:wrap;
+    background:linear-gradient(180deg,rgba(10,14,26,.92),rgba(10,14,26,0));
+  }
+  .brand { font-weight:800; font-size:clamp(13px,2.6vw,18px); letter-spacing:.5px;
+    background:linear-gradient(90deg,#5eead4,#818cf8,#f472b6); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .stats { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip {
+    background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15);
+    padding:6px 10px; border-radius:999px; font-size:clamp(11px,2.2vw,13px);
+    display:flex; align-items:center; gap:5px; backdrop-filter:blur(8px);
+  }
+  .chip b { color:#5eead4; }
+  .chip.streak b { color:#fbbf24; }
+  .chip.hp b { color:#f472b6; }
+
+  /* Центральная область */
+  .center { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end;
+    padding:0 12px 14px; gap:10px; min-height:0; }
+
+  /* Карточка вопроса */
+  .qcard {
+    width:min(720px,96vw); background:rgba(15,20,38,.72);
+    border:1px solid rgba(255,255,255,.14); border-radius:20px;
+    padding:14px 16px; backdrop-filter:blur(14px);
+    box-shadow:0 10px 40px rgba(0,0,0,.45);
+    transition:transform .18s ease, opacity .18s ease;
+  }
+  .qcard.pop { transform:scale(.97); opacity:.6; }
+  .qlabel { font-size:11px; text-transform:uppercase; letter-spacing:1.5px; color:#818cf8; margin-bottom:4px; }
+  .qtext { font-size:clamp(17px,3.6vw,24px); font-weight:700; line-height:1.3; word-wrap:break-word; }
+  .qsub { font-size:clamp(12px,2.4vw,14px); color:#94a3b8; margin-top:4px; min-height:1em; }
+
+  /* Варианты ответов */
+  .answers {
+    width:min(720px,96vw); display:grid; gap:8px;
+    grid-template-columns:1fr 1fr;
+  }
+  @media (max-width:520px){ .answers { grid-template-columns:1fr; } }
+  .ans {
+    background:rgba(255,255,255,.07); border:1.5px solid rgba(255,255,255,.16);
+    color:#fff; padding:12px 14px; border-radius:14px; font-size:clamp(13px,2.8vw,16px);
+    cursor:pointer; transition:all .15s ease; text-align:left; font-weight:600;
+    min-height:48px; display:flex; align-items:center; backdrop-filter:blur(6px);
+  }
+  .ans:hover:not(:disabled){ background:rgba(129,140,248,.22); border-color:#818cf8; transform:translateY(-1px); }
+  .ans:active:not(:disabled){ transform:scale(.98); }
+  .ans:disabled { cursor:default; opacity:.85; }
+  .ans.correct { background:rgba(52,211,153,.28)!important; border-color:#34d399!important; box-shadow:0 0 18px rgba(52,211,153,.4); }
+  .ans.wrong { background:rgba(244,114,182,.24)!important; border-color:#f472b6!important; }
+  .ans.dim { opacity:.4; }
+
+  /* Ввод текста */
+  .inputrow { width:min(720px,96vw); display:flex; gap:8px; }
+  .inputrow input {
+    flex:1; min-width:0; background:rgba(255,255,255,.08); border:1.5px solid rgba(255,255,255,.18);
+    border-radius:14px; padding:13px 14px; color:#fff; font-size:clamp(14px,3vw,17px); outline:none;
+    font-weight:600;
+  }
+  .inputrow input:focus { border-color:#5eead4; box-shadow:0 0 0 3px rgba(94,234,212,.18); }
+  .inputrow input::placeholder { color:#64748b; }
+  .btn {
+    background:linear-gradient(135deg,#6366f1,#8b5cf6); color:#fff; border:none;
+    padding:12px 20px; border-radius:14px; font-size:clamp(14px,3vw,16px); font-weight:800;
+    cursor:pointer; transition:transform .12s, filter .12s; white-space:nowrap;
+  }
+  .btn:hover { filter:brightness(1.1); }
+  .btn:active { transform:scale(.96); }
+  .btn.ghost { background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.2); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+
+  /* Меню */
+  .overlay {
+    position:absolute; inset:0; z-index:50; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at center, rgba(10,14,26,.82), rgba(5,7,14,.96));
+    padding:16px; backdrop-filter:blur(6px);
+  }
+  .overlay.hidden { display:none; }
+  .menu {
+    width:min(560px,96vw); max-height:92vh; overflow-y:auto;
+    background:rgba(15,20,38,.9); border:1px solid rgba(255,255,255,.14);
+    border-radius:24px; padding:22px; box-shadow:0 20px 60px rgba(0,0,0,.6);
+  }
+  .menu h1 { font-size:clamp(20px,5vw,28px); margin-bottom:4px;
+    background:linear-gradient(90deg,#5eead4,#818cf8,#f472b6); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .menu .sub { color:#94a3b8; font-size:13px; margin-bottom:16px; }
+  .mode {
+    display:flex; align-items:center; gap:12px; width:100%;
+    background:rgba(255,255,255,.05); border:1.5px solid rgba(255,255,255,.12);
+    color:#fff; padding:13px 14px; border-radius:16px; margin-bottom:9px; cursor:pointer;
+    text-align:left; transition:all .15s; font-family:inherit;
+  }
+  .mode:hover { background:rgba(129,140,248,.16); border-color:#818cf8; transform:translateX(3px); }
+  .mode:active { transform:scale(.98); }
+  .mode .ico { font-size:24px; width:38px; text-align:center; flex-shrink:0; }
+  .mode .tt { font-weight:800; font-size:15px; }
+  .mode .dd { font-size:12px; color:#94a3b8; margin-top:1px; }
+  .menu-footer { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+
+  /* Результаты */
+  .result-big { font-size:clamp(34px,9vw,52px); font-weight:900; text-align:center; margin:8px 0;
+    background:linear-gradient(90deg,#5eead4,#818cf8); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .result-line { display:flex; justify-content:space-between; padding:9px 4px; border-bottom:1px solid rgba(255,255,255,.08); font-size:14px; }
+  .result-line span:last-child { font-weight:800; color:#5eead4; }
+
+  /* Тост */
+  .toast {
+    position:absolute; top:64px; left:50%; transform:translateX(-50%) translateY(-14px);
+    background:rgba(15,20,38,.95); border:1px solid rgba(255,255,255,.2);
+    padding:11px 20px; border-radius:999px; font-weight:800; font-size:15px; z-index:80;
+    opacity:0; transition:all .25s ease; pointer-events:none; white-space:nowrap;
+    box-shadow:0 8px 30px rgba(0,0,0,.5);
+  }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  .toast.ok { border-color:#34d399; color:#34d399; }
+  .toast.err { border-color:#f472b6; color:#f472b6; }
+
+  /* Прогресс-бар */
+  .pbar { width:min(720px,96vw); height:6px; background:rgba(255,255,255,.1); border-radius:99px; overflow:hidden; }
+  .pbar > div { height:100%; width:0%; border-radius:99px;
+    background:linear-gradient(90deg,#5eead4,#818cf8,#f472b6); transition:width .3s ease; }
+
+  /* Кнопка звука */
+  .iconbtn {
+    background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.16);
+    width:40px; height:40px; border-radius:12px; color:#fff; font-size:18px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; transition:all .15s; flex-shrink:0;
+  }
+  .iconbtn:hover { background:rgba(255,255,255,.16); }
+  .iconbtn:active { transform:scale(.92); }
+
+  /* Анимация появления */
+  @keyframes slideUp { from { opacity:0; transform:translateY(14px);} to {opacity:1; transform:translateY(0);} }
+  .center > * { animation:slideUp .3s ease both; }
+  .center > *:nth-child(2){ animation-delay:.04s; }
+  .center > *:nth-child(3){ animation-delay:.08s; }
+
+  @media (max-height:620px){
+    .qcard{ padding:10px 12px; }
+    .center{ gap:6px; padding-bottom:8px; }
+    .ans{ min-height:42px; padding:9px 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- 3D сцена -->
+  <div id="scene3d"></div>
+
+  <!-- Игровой UI -->
+  <div class="ui">
+    <div class="topbar">
+      <div class="brand">LESSON 10 · 3D</div>
+      <div class="stats">
+        <div class="chip">⭐ <b id="hudScore">0</b></div>
+        <div class="chip streak">🔥 <b id="hudStreak">0</b></div>
+        <div class="chip hp">❤️ <b id="hudHp">3</b></div>
+        <div class="chip">📚 <b id="hudProgress">0/0</b></div>
+        <button class="iconbtn" id="soundBtn" title="Звук">🔊</button>
+        <button class="iconbtn" id="menuBtn" title="Меню">☰</button>
+      </div>
+    </div>
+
+    <div class="center">
+      <div class="pbar"><div id="pbarFill"></div></div>
+      <div class="qcard" id="qcard">
+        <div class="qlabel" id="qlabel">Вопрос</div>
+        <div class="qtext" id="qtext">…</div>
+        <div class="qsub" id="qsub"></div>
+      </div>
+      <div id="answerZone"></div>
+    </div>
+  </div>
+
+  <!-- Меню -->
+  <div class="overlay" id="menuOverlay">
+    <div class="menu">
+      <h1>Английский · Урок 10</h1>
+      <div class="sub">30.11.2026 · 35 фраз · 5 режимов · 3D-ноутбук</div>
+
+      <button class="mode" data-mode="ru-en">
+        <div class="ico">🇷🇺→🇬🇧</div>
+        <div><div class="tt">Перевод на английский</div><div class="dd">Русский → English, выбор варианта</div></div>
+      </button>
+      <button class="mode" data-mode="en-ru">
+        <div class="ico">🇬🇧→🇷🇺</div>
+        <div><div class="tt">Перевод на русский</div><div class="dd">English → Русский, выбор варианта</div></div>
+      </button>
+      <button class="mode" data-mode="type-en">
+        <div class="ico">⌨️</div>
+        <div><div class="tt">Напечатай по-английски</div><div class="dd">Ввод текста · без подсказок</div></div>
+      </button>
+      <button class="mode" data-mode="type-ru">
+        <div class="ico">📝</div>
+        <div><div class="tt">Напечатай по-русски</div><div class="dd">Ввод текста · русский перевод</div></div>
+      </button>
+      <button class="mode" data-mode="mix">
+        <div class="ico">🎲</div>
+        <div><div class="tt">Микс (всё подряд)</div><div class="dd">Случайные вопросы всех типов · марафон</div></div>
+      </button>
+
+      <div class="menu-footer">
+        <button class="btn ghost" id="howBtn">❓ Как играть</button>
+        <button class="btn ghost" id="resetStats">🔄 Сброс</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Результаты -->
+  <div class="overlay hidden" id="resultOverlay">
+    <div class="menu">
+      <h1 id="resultTitle">Результат</h1>
+      <div class="result-big" id="resultScore">0</div>
+      <div id="resultLines"></div>
+      <div class="menu-footer">
+        <button class="btn" id="againBtn">🔁 Ещё раз</button>
+        <button class="btn ghost" id="toMenuBtn">🏠 В меню</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================================================
+   ДАННЫЕ — ТОЛЬКО лист "Lesson # 10 - 30.11.2026"
+   ============================================================ */
+const LESSON_10 = [
+  ["I need it", "Мне нужно это"],
+  ["I need this information", "Мне нужна эта информация"],
+  ["I need this thing", "Мне нужна эта вещь"],
+  ["I need to do it", "Мне нужно сделать это"],
+  ["I need to check it", "Мне нужно проверить это"],
+  ["I need to study harder", "Мне нужно учиться усерднее"],
+  ["I need to learn English", "Мне нужно выучить английский"],
+  ["I need to correct this mistake", "Мне нужно исправить эту ошибку"],
+  ["I need to see her", "Мне нужно её увидеть"],
+  ["I need to call him", "Мне нужно позвонить ему"],
+  ["I need to call them", "Мне нужно позвонить им"],
+  ["I need it", "Мне нужно это"],
+  ["We need it", "Нам это нужно"],
+  ["You need it", "Тебе это нужно"],
+  ["They need it", "Им это нужно"],
+  ["He needs it", "Ему это нужно"],
+  ["She needs it", "Ей это нужно"],
+  ["I really need English", "Мне очень нужен английский"],
+  ["I really need it", "Мне это действительно нужно"],
+  ["I really need to know English", "Мне очень нужно знать английский"],
+  ["I really need your lessons", "Мне очень нужны твои уроки"],
+  ["I need to solve this problem", "Мне нужно решить эту проблему"],
+  ["I really need you", "Ты мне очень нужна"],
+  ["She needs to correct these mistakes", "Ей необходимо исправить эти ошибки"],
+  ["He needs a good job", "Ему нужна хорошая работа"],
+  ["You need remember this rule", "Вам нужно запомнить это правило"],
+  ["You need to remember it", "Вам нужно это запомнить"],
+  ["I need to improve my English", "Мне нужно улучшить свой английский"],
+  ["I need to speak English without mistakes", "Мне нужно говорить по-английски без ошибок"],
+  ["I need to speak English without any mistakes at all", "Мне нужно говорить по-английски без единой ошибки"],
+  ["My friend needs your help", "Моему другу нужна твоя помощь"],
+  ["My friend needs your advice", "Моему другу нужен ваш совет"],
+  ["I need your advice", "Мне нужен ваш совет"],
+  ["His father needs money", "Его отцу нужны деньги"],
+  ["Your mother needs to work less", "Вашей матери нужно меньше работать"]
+];
+
+/* ============================================================
+   ЗВУК (Web Audio API — без внешних файлов)
+   ============================================================ */
+const Sound = (() => {
+  let ctx = null, enabled = true;
+  function ac() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function tone(freq, dur=0.12, type='sine', vol=0.16, when=0) {
+    if (!enabled) return;
+    try {
+      const c = ac(), t0 = c.currentTime + when;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(vol, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(c.destination);
+      o.start(t0); o.stop(t0 + dur + 0.02);
+    } catch(e){}
+  }
+  function noise(dur=0.08, vol=0.08) {
+    if (!enabled) return;
+    try {
+      const c = ac();
+      const buf = c.createBuffer(1, Math.floor(c.sampleRate*dur), c.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * (1 - i/d.length);
+      const src = c.createBufferSource(); src.buffer = buf;
+      const g = c.createGain(); g.gain.value = vol;
+      src.connect(g); g.connect(c.destination); src.start();
+    } catch(e){}
+  }
+  return {
+    get enabled(){ return enabled; },
+    set enabled(v){ enabled = !!v; },
+    init(){ try { ac(); } catch(e){} },
+    click(){ tone(680,0.06,'triangle',0.09); },
+    correct(){ tone(660,0.10,'sine',0.16); tone(880,0.12,'sine',0.15,0.09); tone(1180,0.16,'sine',0.13,0.19); },
+    wrong(){ tone(220,0.18,'sawtooth',0.12); tone(165,0.24,'sawtooth',0.10,0.08); },
+    type(){ noise(0.03,0.05); tone(1200+Math.random()*400,0.02,'square',0.03); },
+    start(){ tone(440,0.1,'sine',0.12); tone(660,0.12,'sine',0.12,0.08); tone(880,0.16,'sine',0.12,0.17); },
+    win(){ [523,659,784,1047].forEach((f,i)=>tone(f,0.22,'sine',0.15,i*0.11)); },
+    lose(){ [400,330,260,200].forEach((f,i)=>tone(f,0.2,'sawtooth',0.10,i*0.1)); },
+    tick(){ tone(1500,0.03,'square',0.04); }
+  };
+})();
+
+/* ============================================================
+   3D СЦЕНА — ноутбук, который печатают
+   ============================================================ */
+const Scene3D = (() => {
+  let renderer, scene, camera, laptop, screenMesh, keys = [], blinkers = [], clock;
+  let typingBoost = 0, t = 0;
+  const container = document.getElementById('scene3d');
+
+  function makeScreenTexture() {
+    const cv = document.createElement('canvas');
+    cv.width = 512; cv.height = 320;
+    const c = cv.getContext('2d');
+    c.fillStyle = '#0b1020'; c.fillRect(0,0,512,320);
+    // «код» на экране
+    const colors = ['#5eead4','#818cf8','#f472b6','#fbbf24','#34d399','#94a3b8'];
+    for (let i=0;i<16;i++){
+      const y = 22 + i*18;
+      let x = 26;
+      const len = 40 + Math.random()*300;
+      while (x < 26+len){
+        const w = 8 + Math.random()*26;
+        c.fillStyle = colors[Math.floor(Math.random()*colors.length)];
+        c.globalAlpha = 0.5 + Math.random()*0.5;
+        c.fillRect(x, y, Math.min(w, 26+len-x), 7);
+        x += w + 6;
+      }
+    }
+    c.globalAlpha = 1;
+    // курсор
+    c.fillStyle = '#5eead4';
+    c.fillRect(26, 22+16*18, 10, 12);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return { tex, cv, c };
+  }
+
+  function init() {
+    clock = new THREE.Clock();
+    renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true, powerPreference:'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x0a0e1a, 0.035);
+
+    camera = new THREE.PerspectiveCamera(42, container.clientWidth/container.clientHeight, 0.1, 100);
+    camera.position.set(0, 2.6, 7.2);
+    camera.lookAt(0, 1.15, 0);
+
+    // Свет
+    scene.add(new THREE.AmbientLight(0x8899cc, 0.7));
+    const hemi = new THREE.HemisphereLight(0x818cf8, 0x0a0e1a, 0.9);
+    scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.set(3, 8, 5);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024,1024);
+    key.shadow.camera.near = 1; key.shadow.camera.far = 30;
+    key.shadow.camera.left = -6; key.shadow.camera.right = 6;
+    key.shadow.camera.top = 6; key.shadow.camera.bottom = -6;
+    scene.add(key);
+
+    const rim1 = new THREE.PointLight(0x5eead4, 30, 18);
+    rim1.position.set(-4, 3, -3); scene.add(rim1);
+    const rim2 = new THREE.PointLight(0xf472b6, 26, 18);
+    rim2.position.set(4.5, 2.5, -2); scene.add(rim2);
+    const deskLight = new THREE.PointLight(0x818cf8, 18, 12);
+    deskLight.position.set(0, 3.5, 2.5); scene.add(deskLight);
+
+    // Пол-сетка
+    const grid = new THREE.GridHelper(40, 40, 0x2a3560, 0x161d33);
+    grid.position.y = -0.01;
+    grid.material.transparent = true; grid.material.opacity = 0.55;
+    scene.add(grid);
+
+    // Круг под ноутбуком
+    const ringGeo = new THREE.RingGeometry(2.1, 2.35, 64);
+    const ringMat = new THREE.MeshBasicMaterial({ color:0x5eead4, transparent:true, opacity:0.22, side:THREE.DoubleSide });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI/2; ring.position.y = 0.02;
+    scene.add(ring);
+    const ring2 = new THREE.Mesh(new THREE.RingGeometry(2.6, 2.65, 64),
+      new THREE.MeshBasicMaterial({ color:0x818cf8, transparent:true, opacity:0.14, side:THREE.DoubleSide }));
+    ring2.rotation.x = -Math.PI/2; ring2.position.y = 0.01; scene.add(ring2);
+
+    // ===== Ноутбук =====
+    laptop = new THREE.Group();
+    laptop.position.y = 0;
+    scene.add(laptop);
+
+    const metalDark = new THREE.MeshStandardMaterial({ color:0x2b3350, metalness:0.85, roughness:0.32 });
+    const metalLight = new THREE.MeshStandardMaterial({ color:0x3d4770, metalness:0.8, roughness:0.28 });
+    const keyMat = new THREE.MeshStandardMaterial({ color:0x1a2038, metalness:0.5, roughness:0.5 });
+
+    // База
+    const baseW = 3.4, baseD = 2.3, baseH = 0.16;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(baseW, baseH, baseD), metalDark);
+    base.position.set(0, 0.08, 0.1);
+    base.castShadow = true; base.receiveShadow = true;
+    laptop.add(base);
+
+    // Верхняя панель базы (клавиатурная зона)
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(baseW-0.16, 0.04, baseD-0.16), metalLight);
+    deck.position.set(0, 0.17, 0.1);
+    deck.receiveShadow = true;
+    laptop.add(deck);
+
+    // Клавиши
+    const keyRows = 4, keyCols = 11;
+    const keyW = (baseW-0.6)/keyCols - 0.045;
+    const keyD = 0.16;
+    const keyGapX = (baseW-0.6)/keyCols;
+    const keyStartX = -(baseW-0.6)/2 + keyGapX/2;
+    const keyStartZ = -0.28;
+    for (let r=0;r<keyRows;r++){
+      for (let c2=0;c2<keyCols;c2++){
+        const k = new THREE.Mesh(new THREE.BoxGeometry(keyW, 0.06, keyD), keyMat);
+        k.position.set(keyStartX + c2*keyGapX, 0.21, keyStartZ + r*0.22);
+        k.castShadow = true; k.receiveShadow = true;
+        k.userData.baseY = 0.21;
+        k.userData.phase = Math.random()*Math.PI*2;
+        laptop.add(k); keys.push(k);
+      }
+    }
+    // Пробел
+    const space = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, keyD), keyMat);
+    space.position.set(0, 0.21, keyStartZ + keyRows*0.22);
+    space.castShadow = true; space.receiveShadow = true;
+    space.userData.baseY = 0.21; space.userData.phase = Math.random()*6;
+    laptop.add(space); keys.push(space);
+
+    // Тачпад
+    const touch = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.55),
+      new THREE.MeshStandardMaterial({ color:0x333c60, metalness:0.9, roughness:0.25 }));
+    touch.position.set(0, 0.195, 0.72);
+    laptop.add(touch);
+
+    // Крышка (экран) — группа для наклона
+    const lid = new THREE.Group();
+    lid.position.set(0, 0.16, -1.05);
+    lid.rotation.x = -0.32;
+    laptop.add(lid);
+
+    const lidBack = new THREE.Mesh(new THREE.BoxGeometry(baseW, 0.07, 2.0), metalDark);
+    lidBack.position.set(0, 0.035, 1.0);
+    lidBack.castShadow = true; lidBack.receiveShadow = true;
+    lid.add(lidBack);
+
+    // Экран
+    const { tex, cv, c } = makeScreenTexture();
+    screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(baseW-0.34, 1.42),
+      new THREE.MeshBasicMaterial({ map: tex })
+    );
+    screenMesh.position.set(0, 0.075, 1.0);
+    screenMesh.rotation.x = -Math.PI/2;
+    lid.add(screenMesh);
+
+    // Рамка экрана
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(baseW-0.18, 0.05, 1.62), metalLight);
+    bezel.position.set(0, 0.02, 1.0);
+    lid.add(bezel);
+
+    // Свечение экрана
+    const glow = new THREE.PointLight(0x5eead4, 6, 4.5);
+    glow.position.set(0, 0.9, 1.0); glow.parent = lid;
+    lid.add(glow);
+
+    // Логотип-свечение на крышке
+    const logo = new THREE.Mesh(new THREE.CircleGeometry(0.22, 32),
+      new THREE.MeshBasicMaterial({ color:0x818cf8, transparent:true, opacity:0.9 }));
+    logo.position.set(0, 0.075, 1.0); logo.rotation.x = -Math.PI/2;
+    lid.add(logo);
+
+    // Мигающие «индикаторы»
+    for (let i=0;i<3;i++){
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8),
+        new THREE.MeshBasicMaterial({ color: [0x5eead4,0xfbbf24,0xf472b6][i] }));
+      led.position.set(-0.3 + i*0.15, 0.23, 1.15 - i*0.02);
+      led.userData.phase = i*1.7;
+      laptop.add(led); blinkers.push(led);
+    }
+
+    // Лёгкий наклон ноутбука для динамики
+    laptop.rotation.y = -0.12;
+    laptop.rotation.x = 0.04;
+
+    // Частицы на фоне
+    const pGeo = new THREE.BufferGeometry();
+    const N = 260, pos = new Float32Array(N*3);
+    for (let i=0;i<N;i++){
+      pos[i*3]   = (Math.random()-0.5)*30;
+      pos[i*3+1] = Math.random()*12 - 1;
+      pos[i*3+2] = (Math.random()-0.5)*30 - 5;
+    }
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    const particles = new THREE.Points(pGeo, new THREE.PointsMaterial({
+      color:0x818cf8, size:0.06, transparent:true, opacity:0.6, depthWrite:false
+    }));
+    scene.add(particles);
+
+    window.addEventListener('resize', onResize);
+    animate();
+  }
+
+  function onResize() {
+    if (!renderer) return;
+    const w = container.clientWidth, h = container.clientHeight;
+    camera.aspect = w/h; camera.updateProjectionMatrix();
+    renderer.setSize(w,h);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // На телефоне отодвинем камеру
+    if (w/h < 0.8) { camera.position.set(0, 2.9, 8.4); }
+    else { camera.position.set(0, 2.6, 7.2); }
+    camera.lookAt(0, 1.05, 0);
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    t += dt;
+    typingBoost = Math.max(0, typingBoost - dt * 1.6);
+
+    // Покачивание ноутбука
+    laptop.position.y = Math.sin(t*0.9)*0.035;
+    laptop.rotation.y = -0.12 + Math.sin(t*0.55)*0.06;
+    laptop.rotation.x = 0.04 + Math.sin(t*0.7)*0.015;
+
+    // Клавиши «печатаются» — волна + случайные нажатия
+    const speed = 1 + typingBoost*3;
+    keys.forEach((k,i) => {
+      const wave = Math.sin(t*speed*2.4 + k.userData.phase) * 0.5 + 0.5;
+      const press = Math.pow(wave, 6);
+      k.position.y = k.userData.baseY - press*0.055;
+      k.material.emissive = k.material.emissive || new THREE.Color(0);
+      k.material.emissive.setRGB(press*0.10, press*0.35, press*0.28);
+    });
+
+    // Свечение экрана
+    if (screenMesh) {
+      screenMesh.material.opacity = 0.92 + Math.sin(t*3)*0.04;
+      screenMesh.material.transparent = true;
+    }
+
+    // Мигающие индикаторы
+    blinkers.forEach(b => {
+      const v = 0.5 + 0.5*Math.sin(t*4 + b.userData.phase);
+      b.material.opacity = 0.3 + v*0.7;
+      b.material.transparent = true;
+    });
+
+    // Камера чуть дышит
+    camera.position.x = Math.sin(t*0.25)*0.25;
+    camera.lookAt(0, 1.05, 0);
+
+    renderer.render(scene, camera);
+  }
+
+  return {
+    init,
+    onTyping() { typingBoost = 1; },
+    onCorrect() { typingBoost = 1.6; },
+    onWrong() {},
+    onResize
+  };
+})();
+
+/* ============================================================
+   ИГРОВАЯ ЛОГИКА
+   ============================================================ */
+const App = (() => {
+  // DOM
+  const $ = id => document.getElementById(id);
+  const hudScore = $('hudScore'), hudStreak = $('hudStreak'), hudHp = $('hudHp');
+  const hudProgress = $('hudProgress'), pbarFill = $('pbarFill');
+  const qcard = $('qcard'), qlabel = $('qlabel'), qtext = $('qtext'), qsub = $('qsub');
+  const answerZone = $('answerZone');
+  const menuOverlay = $('menuOverlay'), resultOverlay = $('resultOverlay');
+  const toastEl = $('toast');
+  const soundBtn = $('soundBtn');
+
+  // Состояние
+  let mode = null, queue = [], idx = 0, score = 0, streak = 0, hp = 3;
+  let correctCount = 0, wrongCount = 0, total = 0;
+  let locked = false, answered = false;
+  let toastTimer = null;
+
+  const MODE_NAMES = {
+    'ru-en': 'Перевод на английский',
+    'en-ru': 'Перевод на русский',
+    'type-en': 'Напечатай по-английски',
+    'type-ru': 'Напечатай по-русски',
+    'mix': 'Микс'
+  };
+
+  /* ---------- Утилиты ---------- */
+  function shuffle(a) {
+    const r = a.slice();
+    for (let i=r.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [r[i],r[j]]=[r[j],r[i]]; }
+    return r;
+  }
+  function pickRandom(arr, n, exclude) {
+    const pool = arr.filter(x => x !== exclude);
+    return shuffle(pool).slice(0, n);
+  }
+  function showToast(msg, type) {
+    toastEl.textContent = msg;
+    toastEl.className = 'toast show ' + (type || '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1600);
+  }
+  function updateHUD() {
+    hudScore.textContent = score;
+    hudStreak.textContent = streak;
+    hudHp.textContent = hp;
+    hudProgress.textContent = `${Math.min(idx, total)}/${total}`;
+    pbarFill.style.width = total ? `${(idx/total)*100}%` : '0%';
+  }
+
+  /* ---------- Сборка очереди вопросов ---------- */
+  function buildQueue(m) {
+    const N = LESSON_10.length;
+    const base = LESSON_10.map((p, i) => ({ i, en: p[0], ru: p[1] }));
+
+    if (m === 'mix') {
+      const modes = ['ru-en','en-ru','type-en','type-ru'];
+      return shuffle(base).map(q => ({ ...q, type: modes[Math.floor(Math.random()*modes.length)] }));
+    }
+    if (m === 'ru-en') return shuffle(base).map(q => ({ ...q, type: 'ru-en' }));
+    if (m === 'en-ru') return shuffle(base).map(q => ({ ...q, type: 'en-ru' }));
+    if (m === 'type-en') return shuffle(base).map(q => ({ ...q, type: 'type-en' }));
+    if (m === 'type-ru') return shuffle(base).map(q => ({ ...q, type: 'type-ru' }));
+    return shuffle(base).map(q => ({ ...q, type: 'ru-en' }));
+  }
+
+  /* ---------- Старт игры ---------- */
+  function startGame(m) {
+    Sound.init();
+    mode = m;
+    queue = buildQueue(m);
+    idx = 0; score = 0; streak = 0; hp = 3;
+    correctCount = 0; wrongCount = 0; total = queue.length;
+    locked = false; answered = false;
+
+    menuOverlay.classList.add('hidden');
+    resultOverlay.classList.add('hidden');
+    updateHUD();
+    Sound.start();
+    renderQuestion();
+  }
+
+  /* ---------- Отрисовка вопроса ---------- */
+  function renderQuestion() {
+    if (idx >= queue.length) { finish(); return; }
+    const q = queue[idx];
+    answered = false; locked = false;
+    qcard.classList.remove('pop');
+    answerZone.innerHTML = '';
+    updateHUD();
+
+    const isType = q.type === 'type-en' || q.type === 'type-ru';
+    const askEn = q.type === 'ru-en' || q.type === 'type-en';
+
+    qlabel.textContent = isType
+      ? (askEn ? 'Напечатай по-английски' : 'Напечатай по-русски')
+      : (askEn ? 'Выбери перевод на английский' : 'Выбери перевод на русский');
+    qtext.textContent = askEn ? q.ru : q.en;
+    qsub.textContent = isType
+      ? (askEn ? 'Введи английскую фразу' : 'Введи русскую фразу')
+      : 'Выбери правильный вариант';
+
+    if (isType) {
+      qsub.textContent = askEn ? 'Введи английскую фразу и нажми «Проверить»' : 'Введи русскую фразу и нажми «Проверить»';
+      renderTypeInput(q, askEn);
+    } else {
+      renderChoices(q, askEn);
+    }
+  }
+
+  /* ---------- Выбор варианта ---------- */
+  function renderChoices(q, askEn) {
+    const correctText = askEn ? q.en : q.ru;
+    const allTexts = LESSON_10.map(p => askEn ? p[0] : p[1]);
+    const distractors = pickRandom(allTexts, 3, correctText);
+    const opts = shuffle([correctText, ...distractors]);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'answers';
+
+    opts.forEach(txt => {
+      const b = document.createElement('button');
+      b.className = 'ans';
+      b.textContent = txt;
+      b.addEventListener('click', () => {
+        if (answered) return;
+        answered = true;
+        const isCorrect = txt === correctText;
+        handleAnswer(isCorrect, b, correctText, askEn ? 'en' : 'ru');
+      });
+      wrap.appendChild(b);
+    });
+    answerZone.appendChild(wrap);
+  }
+
+  /* ---------- Ввод текста ---------- */
+  function renderTypeInput(q, askEn) {
+    const row = document.createElement('div');
+    row.className = 'inputrow';
+
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.placeholder = askEn ? 'Type in English…' : 'Введите по-русски…';
+    inp.autocomplete = 'off'; inp.autocapitalize = 'off'; inp.spellcheck = false;
+    if (askEn) inp.lang = 'en'; else inp.lang = 'ru';
+
+    const btn = document.createElement('button');
+    btn.className = 'btn';
+    btn.textContent = 'Проверить';
+    btn.disabled = false;
+
+    // Эффект печати в 3D
+    inp.addEventListener('input', () => {
+      if (inp.value.length > 0) { Scene3D.onTyping(); Sound.type(); }
+    });
+
+    const check = () => {
+      if (answered) return;
+      const val = inp.value.trim();
+      if (!val) { showToast('Введи ответ', 'err'); Sound.wrong(); return; }
+      answered = true;
+      const correctText = askEn ? q.en : q.ru;
+      const norm = s => s.toLowerCase().replace(/[.,!?;:«»"'`\-–—]/g,'').replace(/\s+/g,' ').trim();
+      const isCorrect = norm(val) === norm(correctText);
+      inp.disabled = true; btn.disabled = true;
+      if (isCorrect) {
+        inp.style.borderColor = '#34d399';
+        inp.style.boxShadow = '0 0 0 3px rgba(52,211,153,.25)';
+      } else {
+        inp.style.borderColor = '#f472b6';
+        inp.style.boxShadow = '0 0 0 3px rgba(244,114,182,.25)';
+      }
+      handleAnswer(isCorrect, null, correctText, askEn ? 'en' : 'ru');
+    };
+
+    btn.addEventListener('click', check);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+
+    row.appendChild(inp);
+    row.appendChild(btn);
+    answerZone.appendChild(row);
+    setTimeout(() => { try { inp.focus(); } catch(e){} }, 80);
+  }
+
+  /* ---------- Обработка ответа ---------- */
+  function handleAnswer(isCorrect, btn, correctText, lang) {
+    if (locked) return;
+    locked = true;
+    idx++;
+    updateHUD();
+
+    if (isCorrect) {
+      streak++;
+      const bonus = streak >= 3 ? 2 : 0;
+      score += 10 + bonus;
+      correctCount++;
+      Sound.correct();
+      Scene3D.onCorrect();
+      if (btn) btn.classList.add('correct');
+      if (streak === 3) showToast('🔥 Отлично! Бонус +2', 'ok');
+      else if (streak === 5) showToast('🔥🔥 Супер! +2', 'ok');
+      else showToast('✓ Верно!', 'ok');
+    } else {
+      streak = 0;
+      hp--;
+      wrongCount++;
+      Sound.wrong();
+      if (btn) {
+        btn.classList.add('wrong');
+        // Подсветить правильный
+        answerZone.querySelectorAll('.ans').forEach(a => {
+          if (a.textContent === correctText) a.classList.add('correct');
+          else a.classList.add('dim');
+        });
+      }
+      showToast('✗ Ошибка' + (hp > 0 ? '' : ' · Жизни кончились!'), 'err');
+      if (hp <= 0) {
+        setTimeout(() => { finish(true); }, 900);
+        return;
+      }
+    }
+
+    // Блокировка всех кнопок
+    answerZone.querySelectorAll('.ans').forEach(a => a.disabled = true);
+    qcard.classList.add('pop');
+    setTimeout(() => { qcard.classList.remove('pop'); renderQuestion(); }, isCorrect ? 650 : 1150);
+  }
+
+  /* ---------- Завершение ---------- */
+  function finish(dead) {
+    locked = true;
+    resultOverlay.classList.remove('hidden');
+    const totalQ = total;
+    const asked = idx;
+    const pct = asked ? Math.round(correctCount / asked * 100) : 0;
+    const title = dead ? '💔 Жизни кончились' : (pct >= 90 ? '🏆 Отличный результат!' : pct >= 70 ? '👍 Хорошая работа!' : '📚 Есть над чем поработать');
+    $('resultTitle').textContent = title;
+    $('resultScore').textContent = score;
+
+    const lines = [
+      ['Режим', MODE_NAMES[mode] || mode],
+      ['Правильных', `${correctCount} из ${asked}`],
+      ['Ошибок', wrongCount],
+      ['Точность', pct + '%'],
+      ['Серия (макс.)', streak],
+      ['Всего фраз в уроке', totalQ]
+    ];
+    $('resultLines').innerHTML = lines.map(l =>
+      `<div class="result-line"><span>${l[0]}</span><span>${l[1]}</span></div>`
+    ).join('');
+
+    if (dead) Sound.lose(); else Sound.win();
+    updateHUD();
+  }
+
+  /* ---------- Обработчики меню ---------- */
+  function bindMenu() {
+    document.querySelectorAll('.mode').forEach(btn => {
+      btn.addEventListener('click', () => {
+        Sound.init(); Sound.click();
+        startGame(btn.dataset.mode);
+      });
+    });
+
+    $('againBtn').addEventListener('click', () => {
+      Sound.click();
+      startGame(mode);
+    });
+    $('toMenuBtn').addEventListener('click', () => {
+      Sound.click();
+      resultOverlay.classList.add('hidden');
+      menuOverlay.classList.remove('hidden');
+    });
+    $('menuBtn').addEventListener('click', () => {
+      Sound.click();
+      resultOverlay.classList.add('hidden');
+      menuOverlay.classList.remove('hidden');
+    });
+    $('soundBtn').addEventListener('click', () => {
+      Sound.enabled = !Sound.enabled;
+      soundBtn.textContent = Sound.enabled ? '🔊' : '🔇';
+      if (Sound.enabled) { Sound.init(); Sound.click(); }
+    });
+    $('resetStats').addEventListener('click', () => {
+      Sound.click();
+      score = 0; streak = 0; hp = 3; correctCount = 0; wrongCount = 0;
+      updateHUD();
+      showToast('Статистика сброшена', 'ok');
+    });
+    $('howBtn').addEventListener('click', () => {
+      Sound.click();
+      showToast('Выбери режим и отвечай. Ошибки отнимают ❤️', 'ok');
+    });
+  }
+
+  /* ---------- Инициализация ---------- */
+  function init() {
+    // Проверка данных
+    if (!LESSON_10.length) {
+      qtext.textContent = 'Ошибка загрузки данных';
+      return;
+    }
+    total = LESSON_10.length;
+    updateHUD();
+    bindMenu();
+
+    // Первое взаимодействие — запуск аудио
+    const unlock = () => { Sound.init(); window.removeEventListener('pointerdown', unlock); };
+    window.addEventListener('pointerdown', unlock, { once:true });
+
+    // 3D
+    try {
+      Scene3D.init();
+      // После ресайза выравниваем камеру под мобилку
+      setTimeout(() => Scene3D.onResize(), 100);
+    } catch(e) {
+      console.warn('3D недоступно:', e);
+    }
+  }
+
+  return { init };
+})();
+
+// Запуск
+window.addEventListener('DOMContentLoaded', () => App.init());
+</script>
+</body>
+</html>
