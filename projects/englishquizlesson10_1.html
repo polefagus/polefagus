@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Stickman English Runner - Lesson 10.1</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    overflow: hidden;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: #000;
+    touch-action: none;
+  }
+  #gameCanvas { display: block; width: 100vw; height: 100vh; }
+  #ui {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 15px; pointer-events: none; z-index: 10;
+    display: flex; justify-content: space-between; align-items: flex-start;
+  }
+  .stat {
+    background: rgba(0,0,0,0.6); color: #fff;
+    padding: 10px 18px; border-radius: 12px;
+    font-size: 18px; font-weight: bold;
+    border: 2px solid #4CAF50;
+    box-shadow: 0 0 15px rgba(76,175,80,0.5);
+  }
+  .stat span { color: #FFD700; }
+  #soundBtn {
+    pointer-events: auto;
+    background: rgba(0,0,0,0.6); color: #fff;
+    border: 2px solid #4FC3F7; border-radius: 12px;
+    padding: 10px 14px; font-size: 20px; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #questionPanel {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    padding: 20px;
+    background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.9) 30%);
+    z-index: 20; pointer-events: none;
+    transition: opacity 0.3s; opacity: 0;
+  }
+  #questionPanel.active { opacity: 1; pointer-events: auto; }
+  #questionText {
+    color: #fff; font-size: 22px; text-align: center;
+    margin-bottom: 15px; font-weight: bold;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.8); line-height: 1.4;
+  }
+  #questionText .en { color: #4FC3F7; }
+  #options {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px; max-width: 700px; margin: 0 auto;
+  }
+  .option {
+    background: rgba(255,255,255,0.1);
+    border: 2px solid rgba(255,255,255,0.3);
+    color: #fff; padding: 14px; border-radius: 12px;
+    font-size: 15px; cursor: pointer; transition: all 0.2s;
+    backdrop-filter: blur(10px);
+    -webkit-tap-highlight-color: transparent;
+    text-align: left; line-height: 1.3;
+  }
+  .option:hover, .option:active {
+    background: rgba(79,195,247,0.3);
+    border-color: #4FC3F7; transform: scale(1.02);
+  }
+  .option.correct { background: rgba(76,175,80,0.8); border-color: #4CAF50; }
+  .option.wrong { background: rgba(244,67,54,0.8); border-color: #F44336; }
+  #feedback {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 100px; font-weight: bold; z-index: 30;
+    pointer-events: none; opacity: 0; transition: opacity 0.2s;
+  }
+  #feedback.show { opacity: 1; }
+  #feedback.good { color: #4CAF50; text-shadow: 0 0 40px #4CAF50; }
+  #feedback.bad { color: #F44336; text-shadow: 0 0 40px #F44336; }
+  #startScreen {
+    position: fixed; inset: 0;
+    background: radial-gradient(circle, #1a237e 0%, #000 100%);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 100; padding: 20px; text-align: center;
+  }
+  #startScreen h1 {
+    color: #4FC3F7; font-size: 34px; margin-bottom: 10px;
+    text-shadow: 0 0 20px #4FC3F7;
+  }
+  #startScreen p { color: #aaa; font-size: 15px; margin-bottom: 10px; max-width: 520px; line-height: 1.6; }
+  #startScreen .rules {
+    color: #FFB74D; font-size: 14px; margin-bottom: 25px;
+    max-width: 520px; line-height: 1.8;
+    background: rgba(255,255,255,0.05); padding: 15px;
+    border-radius: 12px; border: 1px solid rgba(255,183,77,0.3);
+  }
+  .btn {
+    background: linear-gradient(135deg, #4CAF50, #81C784);
+    color: #fff; border: none; padding: 16px 50px;
+    font-size: 20px; font-weight: bold; border-radius: 50px;
+    cursor: pointer; box-shadow: 0 8px 25px rgba(76,175,80,0.5);
+    transition: transform 0.2s; -webkit-tap-highlight-color: transparent;
+  }
+  .btn:active { transform: scale(0.95); }
+  #gameOverScreen {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.92);
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 100; padding: 20px; text-align: center;
+  }
+  #gameOverScreen.show { display: flex; }
+  #gameOverScreen h2 { color: #FF5252; font-size: 44px; margin-bottom: 20px; }
+  #gameOverScreen .score-line { color: #fff; font-size: 22px; margin: 8px 0; }
+  #gameOverScreen .score-line span { color: #FFD700; font-weight: bold; }
+  #gameOverScreen .correct-answer {
+    color: #FFB74D; font-size: 16px; margin: 15px 0;
+    max-width: 500px; line-height: 1.5;
+    background: rgba(255,183,77,0.1); padding: 12px;
+    border-radius: 10px; border: 1px solid rgba(255,183,77,0.3);
+  }
+  .hint {
+    position: fixed; bottom: 20px; left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.5); font-size: 13px;
+    z-index: 5; pointer-events: none; text-align: center;
+    transition: opacity 0.3s;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="ui">
+  <div class="stat">🏆 Очки: <span id="scoreVal">0</span></div>
+  <div style="display:flex;gap:10px;align-items:flex-start;">
+    <div class="stat">✅ Правильно: <span id="correctVal">0</span></div>
+    <button id="soundBtn" title="Звук">🔊</button>
+  </div>
+</div>
+
+<div id="questionPanel">
+  <div id="questionText"></div>
+  <div id="options"></div>
+</div>
+
+<div id="feedback"></div>
+
+<div class="hint" id="hint">← → / A D — движение &nbsp;|&nbsp; ↑ / W / Пробел — прыжок</div>
+
+<div id="startScreen">
+  <h1>🏃 Stickman English Runner</h1>
+  <p>Урок 10.1 — глагол <b>need</b></p>
+  <div class="rules">
+    🏃 Стикман бежит по живописной дороге<br>
+    🧱 Стена останавливает его<br>
+    ❓ Появляется вопрос: выбери правильный перевод<br>
+    ✅ Правильно → стикман прыгает через стену и бежит дальше<br>
+    ❌ Неправильно → игра окончена
+  </div>
+  <button class="btn" id="startBtn">▶ НАЧАТЬ ИГРУ</button>
+</div>
+
+<div id="gameOverScreen">
+  <h2>💥 Игра окончена</h2>
+  <div class="score-line">Очки: <span id="finalScore">0</span></div>
+  <div class="score-line">Правильных ответов: <span id="finalCorrect">0</span></div>
+  <div class="score-line">Точность: <span id="finalAccuracy">0%</span></div>
+  <div class="correct-answer" id="correctAnswerBox" style="display:none;"></div>
+  <button class="btn" id="restartBtn" style="margin-top:25px;">🔄 ИГРАТЬ СНОВА</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ============================================
+// ДАННЫЕ УРОКА 10.1 (02.12.2026)
+// ============================================
+const LESSON_DATA = [
+  { en: "I need to speak English without any mistakes at all", ru: "Мне нужно говорить по-английски без единой ошибки." },
+  { en: "I need it", ru: "мне это нужно" },
+  { en: "Your mother needs to work less", ru: "Вашей матери нужно меньше работать." },
+  { en: "I need to call them", ru: "Мне нужно им позвонить" },
+  { en: "I need to correct this mistake", ru: "Мне нужно исправить эту ошибку." },
+  { en: "She needs to correct these mistakes", ru: "Ей необходимо исправить эти ошибки." },
+  { en: "I need this information", ru: "Мне нужна эта информация." },
+  { en: "I need to speak English correctly", ru: "Мне нужно говорить по-английски правильно." },
+  { en: "You need to remember it", ru: "Вам нужно это запомнить." },
+  { en: "I need to improve my English", ru: "Мне нужно улучшить свой английский." },
+  { en: "I need to study harder", ru: "Мне нужно учиться усерднее." },
+  { en: "I need to call him", ru: "Мне нужно ему позвонить" },
+  { en: "I really need English", ru: "Мне очень нужен английский." },
+  { en: "I need to speak English without mistakes", ru: "Мне нужно говорить по-английски без ошибок." },
+  { en: "We need to solve this problem", ru: "Нам необходимо решить эту проблему." },
+  { en: "He needs to find a good job", ru: "Ему нужно найти хорошую работу." },
+  { en: "I need to speak English fluently", ru: "Мне необходимо свободно говорить по-английски." },
+  { en: "His father needs money", ru: "Его отцу нужны деньги." },
+  { en: "We need more information", ru: "Нам нужна дополнительная информация." },
+  { en: "He needs to change his life", ru: "Ему нужно изменить свою жизнь." },
+  { en: "I really need your lessons", ru: "Мне очень нужны ваши уроки." },
+  { en: "I really need to know it", ru: "Мне действительно нужно это знать." },
+  { en: "I need to solve these problems", ru: "Мне нужно решить эти проблемы." },
+  { en: "I need to check it", ru: "Мне нужно это проверить." },
+  { en: "I need your advice", ru: "Мне нужен ваш совет." },
+  { en: "I need to learn English", ru: "Мне нужно выучить английский." },
+  { en: "I need this thing", ru: "Мне это нужно" },
+  { en: "You need to remember this rule", ru: "Вам нужно запомнить это правило." },
+  { en: "I need to do it", ru: "Мне нужно это сделать." },
+  { en: "They need it", ru: "Им это нужно" },
+  { en: "You need it", ru: "Вам это нужно" },
+  { en: "He needs more money", ru: "Ему нужно больше денег." },
+  { en: "My friend needs your help", ru: "Моему другу нужна твоя помощь." },
+  { en: "We need it", ru: "Нам это нужно" },
+  { en: "I think you need to work less", ru: "Думаю, тебе нужно меньше работать." },
+  { en: "I need to see her", ru: "Мне нужно её увидеть." },
+  { en: "I really need it", ru: "Мне это действительно нужно" },
+  { en: "I need to solve that problem", ru: "Мне нужно решить эту проблему." },
+  { en: "My partner needs to solve those problems", ru: "Моему партнеру нужно решить эти проблемы." },
+  { en: "I really need you", ru: "Ты мне очень нужна" },
+  { en: "I need money", ru: "Мне нужны деньги" },
+  { en: "She needs your advice", ru: "Ей нужен ваш совет." },
+  { en: "She needs it", ru: "Ей это нужно" },
+  { en: "He needs it", ru: "Ему это нужно" },
+  { en: "I think you need to work more", ru: "Думаю, тебе нужно больше работать." },
+  { en: "My friend needs your advice right now", ru: "Моему другу сейчас нужен твой совет." }
+];
+
+// ============================================
+// ЗВУК (Web Audio API — работает без файлов)
+// ============================================
+const Sound = {
+  ctx: null,
+  enabled: true,
+  init() {
+    if (this.ctx) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+    } catch(e) { console.warn('Web Audio не поддерживается', e); }
+  },
+  resume() {
+    this.init();
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  },
+  tone(freq, dur, type = 'sine', vol = 0.15, slideTo = null) {
+    if (!this.enabled) return;
+    this.resume();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  },
+  jump() {
+    this.tone(300, 0.25, 'sine', 0.2, 700);
+  },
+  correct() {
+    this.tone(523, 0.15, 'triangle', 0.18);
+    setTimeout(() => this.tone(659, 0.15, 'triangle', 0.18), 100);
+    setTimeout(() => this.tone(784, 0.3, 'triangle', 0.18), 200);
+  },
+  wrong() {
+    this.tone(220, 0.4, 'sawtooth', 0.15, 110);
+  },
+  click() {
+    this.tone(600, 0.06, 'square', 0.08);
+  },
+  gameOver() {
+    this.tone(392, 0.2, 'triangle', 0.18);
+    setTimeout(() => this.tone(330, 0.2, 'triangle', 0.18), 200);
+    setTimeout(() => this.tone(262, 0.5, 'triangle', 0.18), 400);
+  }
+};
+
+// ============================================
+// THREE.JS SETUP
+// ============================================
+const canvas = document.getElementById('gameCanvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+
+const scene = new THREE.Scene();
+// Закатное небо
+scene.background = new THREE.Color(0x1a1033);
+scene.fog = new THREE.Fog(0x2a1a4a, 40, 120);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth/window.innerHeight, 0.1, 300);
+camera.position.set(0, 5, 10);
+camera.lookAt(0, 2, 0);
+
+// Освещение
+const ambient = new THREE.AmbientLight(0x8899cc, 0.7);
+scene.add(ambient);
+
+// Тёплый закатный свет
+const sunLight = new THREE.DirectionalLight(0xff9966, 1.0);
+sunLight.position.set(-20, 15, -10);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.left = -40;
+sunLight.shadow.camera.right = 40;
+sunLight.shadow.camera.top = 40;
+sunLight.shadow.camera.bottom = -40;
+sunLight.shadow.camera.far = 100;
+scene.add(sunLight);
+
+// Холодный заполняющий свет
+const fillLight = new THREE.DirectionalLight(0x6688ff, 0.4);
+fillLight.position.set(15, 10, 10);
+scene.add(fillLight);
+
+// Небесный купол (градиент через большой шар)
+const skyGeo = new THREE.SphereGeometry(180, 32, 16);
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  uniforms: {
+    topColor: { value: new THREE.Color(0x0a0520) },
+    midColor: { value: new THREE.Color(0x4a1a5a) },
+    botColor: { value: new THREE.Color(0xff7744) }
+  },
+  vertexShader: `
+    varying vec3 vPos;
+    void main() {
+      vPos = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    varying vec3 vPos;
+    uniform vec3 topColor;
+    uniform vec3 midColor;
+    uniform vec3 botColor;
+    void main() {
+      float h = normalize(vPos).y;
+      vec3 col;
+      if (h > 0.2) {
+        col = mix(midColor, topColor, (h - 0.2) / 0.8);
+      } else {
+        col = mix(botColor, midColor, (h + 0.1) / 0.3);
+      }
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+const sky = new THREE.Mesh(skyGeo, skyMat);
+scene.add(sky);
+
+// Солнце на горизонте
+const sunGeo = new THREE.SphereGeometry(6, 32, 32);
+const sunMat = new THREE.MeshBasicMaterial({ color: 0xffcc66 });
+const sun = new THREE.Mesh(sunGeo, sunMat);
+sun.position.set(-60, 15, -120);
+scene.add(sun);
+
+// Свечение вокруг солнца
+const sunGlowGeo = new THREE.SphereGeometry(10, 32, 32);
+const sunGlowMat = new THREE.MeshBasicMaterial({ color: 0xff8844, transparent: true, opacity: 0.3 });
+const sunGlow = new THREE.Mesh(sunGlowGeo, sunGlowMat);
+sunGlow.position.copy(sun.position);
+scene.add(sunGlow);
+
+// Звёзды в верхней части неба
+const starsGeo = new THREE.BufferGeometry();
+const starPositions = [];
+for (let i = 0; i < 600; i++) {
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.random() * Math.PI * 0.4;
+  const r = 150;
+  starPositions.push(
+    r * Math.sin(phi) * Math.cos(theta),
+    r * Math.cos(phi) + 20,
+    r * Math.sin(phi) * Math.sin(theta)
+  );
+}
+starsGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+const starsMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.2, transparent: true, opacity: 0.7, sizeAttenuation: true });
+scene.add(new THREE.Points(starsGeo, starsMat));
+
+// ============================================
+// ЛАНДШАФТ
+// ============================================
+// Земля (большая плоскость)
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x2a5a3a, roughness: 0.9, metalness: 0.0 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), groundMat);
+ground.rotation.x = -Math.PI/2;
+ground.position.y = -0.1;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Дорога
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x554433, roughness: 0.85, metalness: 0.1 });
+const road = new THREE.Mesh(new THREE.PlaneGeometry(11, 400), roadMat);
+road.rotation.x = -Math.PI/2;
+road.position.set(0, 0, -180);
+road.receiveShadow = true;
+scene.add(road);
+
+// Разметка дороги
+for (let i = 0; i < 60; i++) {
+  const dash = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.25, 2),
+    new THREE.MeshBasicMaterial({ color: 0xffdd88 })
+  );
+  dash.rotation.x = -Math.PI/2;
+  dash.position.set(0, 0.02, -i * 6 + 10);
+  scene.add(dash);
+}
+
+// Боковые полосы
+function createSideLine(x) {
+  const line = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.2, 400),
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
+  );
+  line.rotation.x = -Math.PI/2;
+  line.position.set(x, 0.02, -180);
+  scene.add(line);
+}
+createSideLine(-5.5);
+createSideLine(5.5);
+
+// Холмы по бокам (низкополигональные)
+function createHill(x, z, w, h) {
+  const geo = new THREE.ConeGeometry(w, h, 6);
+  const color = new THREE.Color().setHSL(0.3 + Math.random()*0.1, 0.5, 0.3 + Math.random()*0.1);
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true });
+  const hill = new THREE.Mesh(geo, mat);
+  hill.position.set(x, h/2 - 0.1, z);
+  hill.castShadow = true;
+  hill.receiveShadow = true;
+  scene.add(hill);
+  return hill;
+}
+const hills = [];
+for (let i = 0; i < 30; i++) {
+  const side = Math.random() > 0.5 ? 1 : -1;
+  hills.push(createHill(side * (15 + Math.random()*30), -Math.random()*350, 4 + Math.random()*6, 2 + Math.random()*5));
+}
+
+// Горы на горизонте
+function createMountain(x, z, r, h) {
+  const geo = new THREE.ConeGeometry(r, h, 5);
+  const color = new THREE.Color().setHSL(0.7, 0.3, 0.2 + Math.random()*0.15);
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, h/2 - 0.5, z);
+  scene.add(m);
+  return m;
+}
+const mountains = [];
+for (let i = 0; i < 14; i++) {
+  const side = Math.random() > 0.5 ? 1 : -1;
+  mountains.push(createMountain(side * (50 + Math.random()*60), -150 - Math.random()*100, 10 + Math.random()*15, 15 + Math.random()*25));
+}
+
+// Деревья (ствол + крона)
+function createTree(x, z) {
+  const group = new THREE.Group();
+  const trunkH = 1.5 + Math.random()*1.5;
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.15, 0.22, trunkH, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5a3a1a, roughness: 0.9 })
+  );
+  trunk.position.y = trunkH/2;
+  trunk.castShadow = true;
+  group.add(trunk);
+  
+  const foliageColor = new THREE.Color().setHSL(0.25 + Math.random()*0.1, 0.6, 0.25 + Math.random()*0.15);
+  const foliageMat = new THREE.MeshStandardMaterial({ color: foliageColor, roughness: 0.8, flatShading: true });
+  
+  for (let i = 0; i < 3; i++) {
+    const size = 0.8 + Math.random()*0.6;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(size, size*1.5, 6), foliageMat);
+    cone.position.y = trunkH + i * 0.6;
+    cone.castShadow = true;
+    group.add(cone);
+  }
+  
+  group.position.set(x, 0, z);
+  scene.add(group);
+  return group;
+}
+const trees = [];
+for (let i = 0; i < 40; i++) {
+  const side = Math.random() > 0.5 ? 1 : -1;
+  trees.push(createTree(side * (8 + Math.random()*25), -Math.random()*350));
+}
+
+// Трава (маленькие кустики) — instanced для производительности
+const grassGeo = new THREE.ConeGeometry(0.15, 0.5, 4);
+const grassMat = new THREE.MeshStandardMaterial({ color: 0x3a7a4a, roughness: 1, flatShading: true });
+const grassCount = 400;
+const grassInstanced = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
+const dummy = new THREE.Object3D();
+const grassData = [];
+for (let i = 0; i < grassCount; i++) {
+  const side = Math.random() > 0.5 ? 1 : -1;
+  const x = side * (7 + Math.random()*40);
+  const z = -Math.random()*350;
+  dummy.position.set(x, 0.25, z);
+  dummy.rotation.y = Math.random()*Math.PI;
+  dummy.scale.setScalar(0.5 + Math.random()*0.8);
+  dummy.updateMatrix();
+  grassInstanced.setMatrixAt(i, dummy.matrix);
+  grassData.push({ x, z, baseZ: z });
+}
+grassInstanced.castShadow = true;
+scene.add(grassInstanced);
+
+// Облака
+function createCloud(x, y, z) {
+  const group = new THREE.Group();
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffddcc, emissive: 0x442233, roughness: 1, transparent: true, opacity: 0.85 });
+  for (let i = 0; i < 5; i++) {
+    const size = 2 + Math.random()*3;
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), cloudMat);
+    puff.position.set((Math.random()-0.5)*8, (Math.random()-0.5)*2, (Math.random()-0.5)*4);
+    puff.scale.y = 0.6;
+    group.add(puff);
+  }
+  group.position.set(x, y, z);
+  scene.add(group);
+  return group;
+}
+const clouds = [];
+for (let i = 0; i < 12; i++) {
+  clouds.push(createCloud((Math.random()-0.5)*120, 25 + Math.random()*15, -50 - Math.random()*150));
+}
+
+// ============================================
+// КРАСИВЫЙ ДЕТАЛИЗИРОВАННЫЙ СТИКМАН
+// ============================================
+const stickman = new THREE.Group();
+
+// Материалы
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xffddaa, roughness: 0.6, metalness: 0.1 });
+const shirtMat = new THREE.MeshStandardMaterial({ color: 0x2196F3, roughness: 0.5, metalness: 0.2, emissive: 0x0a2a4a, emissiveIntensity: 0.2 });
+const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1a237e, roughness: 0.7, metalness: 0.1 });
+const shoeMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.3 });
+const hairMat = new THREE.MeshStandardMaterial({ color: 0x3a2010, roughness: 0.8 });
+
+// Голова
+const headGroup = new THREE.Group();
+headGroup.position.y = 3.3;
+stickman.add(headGroup);
+
+const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 24), skinMat);
+headMesh.castShadow = true;
+headGroup.add(headMesh);
+
+// Волосы (полусфера сверху)
+const hairMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(0.44, 24, 16, 0, Math.PI*2, 0, Math.PI/2),
+  hairMat
+);
+hairMesh.position.y = 0.05;
+hairMesh.castShadow = true;
+headGroup.add(hairMesh);
+
+// Глаза
+const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+const eyePupilMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2 });
+function makeEye(x) {
+  const g = new THREE.Group();
+  const w = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), eyeWhiteMat);
+  g.add(w);
+  const p = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 12), eyePupilMat);
+  p.position.z = 0.06;
+  g.add(p);
+  g.position.set(x, 0.05, 0.36);
+  headGroup.add(g);
+  return g;
+}
+const eyeL = makeEye(-0.15);
+const eyeR = makeEye(0.15);
+
+// Улыбка
+const smileGeo = new THREE.TorusGeometry(0.12, 0.025, 8, 16, Math.PI);
+const smileMat = new THREE.MeshStandardMaterial({ color: 0x8b2a1a, roughness: 0.5 });
+const smile = new THREE.Mesh(smileGeo, smileMat);
+smile.position.set(0, -0.12, 0.38);
+smile.rotation.z = Math.PI;
+headGroup.add(smile);
+
+// Шея
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.25, 12), skinMat);
+neck.position.y = 2.95;
+neck.castShadow = true;
+stickman.add(neck);
+
+// Туловище (футболка)
+const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.5, 16), shirtMat);
+torsoMesh.position.y = 2.1;
+torsoMesh.castShadow = true;
+stickman.add(torsoMesh);
+
+// Воротник
+const collar = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.04, 8, 16), new THREE.MeshStandardMaterial({ color: 0x0d47a1 }));
+collar.position.y = 2.85;
+collar.rotation.x = Math.PI/2;
+stickman.add(collar);
+
+// Пояс
+const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.12, 16), new THREE.MeshStandardMaterial({ color: 0x3a2010, metalness: 0.4, roughness: 0.5 }));
+belt.position.y = 1.35;
+stickman.add(belt);
+
+// Пряжка
+const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.05), new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.9, roughness: 0.2 }));
+buckle.position.set(0, 1.35, 0.36);
+stickman.add(buckle);
+
+// Руки и ноги (группы с плечевым/бедренным суставом)
+const limbs = {};
+function createArm(side) {
+  const pivot = new THREE.Group();
+  pivot.position.set(side * 0.42, 2.75, 0);
+  
+  // Плечо
+  const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), shirtMat);
+  pivot.add(shoulder);
+  
+  // Верхняя часть руки (рукав)
+  const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.55, 10), shirtMat);
+  upperArm.position.y = -0.3;
+  upperArm.castShadow = true;
+  pivot.add(upperArm);
+  
+  // Локоть
+  const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), skinMat);
+  elbow.position.y = -0.58;
+  pivot.add(elbow);
+  
+  // Предплечье (кожа)
+  const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.5, 10), skinMat);
+  forearm.position.y = -0.85;
+  forearm.castShadow = true;
+  pivot.add(forearm);
+  
+  // Кисть
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), skinMat);
+  hand.position.y = -1.12;
+  hand.scale.y = 1.2;
+  hand.castShadow = true;
+  pivot.add(hand);
+  
+  stickman.add(pivot);
+  return pivot;
+}
+limbs.armL = createArm(-1);
+limbs.armR = createArm(1);
+
+function createLeg(side) {
+  const pivot = new THREE.Group();
+  pivot.position.set(side * 0.16, 1.35, 0);
+  
+  // Бедро (штаны)
+  const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.7, 10), pantsMat);
+  thigh.position.y = -0.35;
+  thigh.castShadow = true;
+  pivot.add(thigh);
+  
+  // Колено
+  const knee = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), pantsMat);
+  knee.position.y = -0.72;
+  pivot.add(knee);
+  
+  // Голень (штаны)
+  const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.6, 10), pantsMat);
+  shin.position.y = -1.02;
+  shin.castShadow = true;
+  pivot.add(shin);
+  
+  // Кроссовок
+  const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.42), shoeMat);
+  shoe.position.set(0, -1.38, 0.08);
+  shoe.castShadow = true;
+  pivot.add(shoe);
+  
+  // Подошва (белая)
+  const sole = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.44), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+  sole.position.set(0, -1.46, 0.08);
+  pivot.add(sole);
+  
+  stickman.add(pivot);
+  return pivot;
+}
+limbs.legL = createLeg(-1);
+limbs.legR = createLeg(1);
+
+stickman.position.set(0, 0, 0);
+scene.add(stickman);
+
+// Тень стикмана
+const shadowGeo = new THREE.CircleGeometry(0.7, 20);
+const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 });
+const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+shadowMesh.rotation.x = -Math.PI/2;
+shadowMesh.position.y = 0.01;
+scene.add(shadowMesh);
+
+// ============================================
+// ИГРОВАЯ ЛОГИКА
+// ============================================
+const state = {
+  running: false,
+  score: 0,
+  correctAnswers: 0,
+  totalQuestions: 0,
+  speed: 14,
+  baseSpeed: 14,
+  playerX: 0,
+  targetX: 0,
+  laneWidth: 3.5,
+  jumpY: 0,
+  jumping: false,
+  jumpVel: 0,
+  walls: [],
+  wallSpawnZ: -70,
+  waveCount: 0,
+  inQuestion: false,
+  currentWall: null,
+  usedQuestions: [],
+  combo: 0,
+  lastWrongAnswer: null,
+  waitingForWall: true,
+};
+
+const keys = { left: false, right: false, up: false };
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') {
+    keys.up = true;
+    e.preventDefault();
+  }
+});
+document.addEventListener('keyup', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') keys.up = false;
+});
+
+// Свайпы для телефона
+let touchStartX = 0, touchStartY = 0, touchStartTime = 0;
+document.addEventListener('touchstart', e => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+  touchStartTime = Date.now();
+  Sound.resume();
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  const dt = Date.now() - touchStartTime;
+  if (dt < 400) {
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 30) {
+      if (dx > 0) moveRight(); else moveLeft();
+    } else if (dy < -50 && Math.abs(dy) > Math.abs(dx)) {
+      jump();
+    }
+  }
+}, { passive: true });
+
+function moveLeft() {
+  if (state.inQuestion) return;
+  state.targetX = Math.max(-state.laneWidth, state.targetX - state.laneWidth);
+  Sound.click();
+}
+function moveRight() {
+  if (state.inQuestion) return;
+  state.targetX = Math.min(state.laneWidth, state.targetX + state.laneWidth);
+  Sound.click();
+}
+function jump() {
+  if (state.jumping || state.inQuestion) return;
+  state.jumping = true;
+  state.jumpVel = 12;
+  Sound.jump();
+}
+
+// ============================================
+// СТЕНА (ВОРОТА ЗНАНИЙ)
+// ============================================
+function createWall(z) {
+  const lane = Math.floor(Math.random()*3) - 1;
+  const x = lane * state.laneWidth;
+  
+  const wallGroup = new THREE.Group();
+  const wallH = 4.2;
+  const wallW = 3;
+  const wallD = 0.4;
+  
+  // Каменная стена
+  const wallMat = new THREE.MeshStandardMaterial({ 
+    color: 0x8a5a3a, roughness: 0.8, metalness: 0.1, flatShading: true
+  });
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(wallW, wallH, wallD), wallMat);
+  wall.position.y = wallH/2;
+  wall.castShadow = true;
+  wall.receiveShadow = true;
+  wallGroup.add(wall);
+  
+  // Каменные блоки (детализация)
+  for (let i = 0; i < 6; i++) {
+    const block = new THREE.Mesh(
+      new THREE.BoxGeometry(0.6 + Math.random()*0.4, 0.4, wallD + 0.05),
+      new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.9, flatShading: true })
+    );
+    block.position.set((Math.random()-0.5)*(wallW-0.8), 0.4 + i * 0.65, 0);
+    wallGroup.add(block);
+  }
+  
+  // Светящаяся надпись "?"
+  const questionMark = new THREE.Mesh(
+    new THREE.BoxGeometry(0.8, 1, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0xffd700, emissiveIntensity: 0.8 })
+  );
+  questionMark.position.set(0, wallH/2, wallD/2 + 0.05);
+  wallGroup.add(questionMark);
+  
+  // Точка света
+  const light = new THREE.PointLight(0xffd700, 1.2, 12);
+  light.position.set(x, 2, z);
+  scene.add(light);
+  
+  wallGroup.position.set(x, 0, z);
+  scene.add(wallGroup);
+  
+  return {
+    group: wallGroup,
+    x, z,
+    passed: false,
+    question: null,
+    answered: false,
+    correct: false,
+    stopped: false,
+    lane,
+    light
+  };
+}
+
+// ============================================
+// ВОПРОСЫ
+// ============================================
+function getRandomQuestion() {
+  if (state.usedQuestions.length >= LESSON_DATA.length) {
+    state.usedQuestions = [];
+  }
+  let idx;
+  do {
+    idx = Math.floor(Math.random()*LESSON_DATA.length);
+  } while (state.usedQuestions.includes(idx));
+  state.usedQuestions.push(idx);
+  return LESSON_DATA[idx];
+}
+
+function showQuestion(wall) {
+  state.inQuestion = true;
+  state.currentWall = wall;
+  state.totalQuestions++;
+  
+  const q = getRandomQuestion();
+  wall.question = q;
+  
+  const wrongOptions = LESSON_DATA
+    .filter(item => item.ru !== q.ru)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 3);
+  
+  const allOptions = [q, ...wrongOptions].sort(() => Math.random() - 0.5);
+  
+  const panel = document.getElementById('questionPanel');
+  const qText = document.getElementById('questionText');
+  const opts = document.getElementById('options');
+  
+  qText.innerHTML = `🇬🇧 <span class="en">${q.en}</span><br><br>🇷🇺 Выбери правильный перевод:`;
+  opts.innerHTML = '';
+  
+  allOptions.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'option';
+    btn.textContent = opt.ru;
+    btn.onclick = () => answerQuestion(btn, opt, q, wall);
+    opts.appendChild(btn);
+  });
+  
+  panel.classList.add('active');
+  document.getElementById('hint').style.opacity = '0';
+}
+
+function answerQuestion(btn, chosen, correct, wall) {
+  if (wall.answered) return;
+  wall.answered = true;
+  
+  const buttons = document.querySelectorAll('.option');
+  buttons.forEach(b => b.style.pointerEvents = 'none');
+  
+  const isCorrect = chosen.ru === correct.ru;
+  const feedback = document.getElementById('feedback');
+  
+  if (isCorrect) {
+    btn.classList.add('correct');
+    state.score += 100 + state.combo * 20;
+    state.correctAnswers++;
+    state.combo++;
+    state.speed = Math.min(state.baseSpeed + state.totalQuestions * 0.8, 30);
+    wall.correct = true;
+    feedback.textContent = '✅';
+    feedback.className = 'show good';
+    Sound.correct();
+  } else {
+    btn.classList.add('wrong');
+    buttons.forEach(b => {
+      if (b.textContent === correct.ru) b.classList.add('correct');
+    });
+    state.combo = 0;
+    state.lastWrongAnswer = { chosen: chosen.ru, correct: correct.ru };
+    feedback.textContent = '❌';
+    feedback.className = 'show bad';
+    Sound.wrong();
+  }
+  
+  updateUI();
+  
+  setTimeout(() => {
+    feedback.className = '';
+    document.getElementById('questionPanel').classList.remove('active');
+    state.inQuestion = false;
+    
+    if (!isCorrect) {
+      setTimeout(() => gameOver(), 600);
+    } else {
+      state.jumping = true;
+      state.jumpVel = 15;
+      Sound.jump();
+      wall.stopped = false;
+    }
+    state.currentWall = null;
+  }, 1200);
+}
+
+function updateUI() {
+  document.getElementById('scoreVal').textContent = state.score;
+  document.getElementById('correctVal').textContent = state.correctAnswers;
+}
+
+// ============================================
+// ИГРОВОЙ ЦИКЛ
+// ============================================
+let clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const delta = Math.min(clock.getDelta(), 0.05);
+  
+  if (state.running && !state.inQuestion) {
+    updateGame(delta);
+  }
+  
+  updateStickman(delta);
+  updateCamera(delta);
+  updateEnvironment(delta);
+  
+  renderer.render(scene, camera);
+}
+
+function updateGame(delta) {
+  state.playerX += (state.targetX - state.playerX) * 12 * delta;
+  stickman.position.x = state.playerX;
+  
+  for (let i = state.walls.length - 1; i >= 0; i--) {
+    const wall = state.walls[i];
+    
+    if (wall.stopped) continue;
+    
+    wall.group.position.z += state.speed * delta;
+    wall.z = wall.group.position.z;
+    wall.light.position.z = wall.z;
+    
+    if (!wall.answered && wall.z > -2.5) {
+      wall.group.position.z = -2.5;
+      wall.z = -2.5;
+      wall.light.position.z = -2.5;
+      wall.stopped = true;
+      showQuestion(wall);
+      return;
+    }
+    
+    if (wall.answered && wall.correct && !wall.passed) {
+      if (stickman.position.y > 3.0) {
+        wall.passed = true;
+        wall.group.position.z += 30 * delta;
+      }
+    }
+    
+    if (wall.z > 20) {
+      scene.remove(wall.group);
+      scene.remove(wall.light);
+      state.walls.splice(i, 1);
+      state.waitingForWall = true;
+    }
+  }
+  
+  if (state.walls.length === 0 && state.waitingForWall) {
+    state.walls.push(createWall(state.wallSpawnZ));
+    state.waitingForWall = false;
+  }
+}
+
+function updateStickman(delta) {
+  if (state.jumping) {
+    state.jumpVel -= 30 * delta;
+    state.jumpY += state.jumpVel * delta;
+    if (state.jumpY <= 0) {
+      state.jumpY = 0;
+      state.jumping = false;
+      state.jumpVel = 0;
+    }
+  }
+  stickman.position.y = state.jumpY;
+  shadowMesh.position.set(stickman.position.x, 0.01, stickman.position.z);
+  shadowMesh.material.opacity = Math.max(0.1, 0.35 - state.jumpY * 0.04);
+  const scale = 1 - state.jumpY * 0.05;
+  shadowMesh.scale.setScalar(Math.max(0.5, scale));
+  
+  if (state.running && !state.inQuestion) {
+    const t = performance.now() * 0.008;
+    // Бег
+    limbs.legL.rotation.x = Math.sin(t) * 0.8;
+    limbs.legR.rotation.x = Math.sin(t + Math.PI) * 0.8;
+    limbs.armL.rotation.x = Math.sin(t + Math.PI) * 0.7;
+    limbs.armR.rotation.x = Math.sin(t) * 0.7;
+    stickman.rotation.x = 0.08;
+    
+    // Лёгкое покачивание тела
+    stickman.position.y = state.jumpY + Math.abs(Math.sin(t*2)) * 0.05;
+  } else if (state.inQuestion) {
+    limbs.legL.rotation.x *= 0.85;
+    limbs.legR.rotation.x *= 0.85;
+    limbs.armL.rotation.x *= 0.85;
+    limbs.armR.rotation.x *= 0.85;
+    stickman.rotation.x *= 0.85;
+  }
+  
+  // Голова слегка наклоняется
+  headGroup.rotation.z = Math.sin(performance.now() * 0.003) * 0.05;
+}
+
+function updateCamera(delta) {
+  camera.position.x += (state.playerX * 0.3 - camera.position.x) * 5 * delta;
+  camera.position.y = 5 + state.jumpY * 0.2;
+  camera.lookAt(state.playerX * 0.2, 2 + state.jumpY * 0.3, -5);
+  
+  const t = performance.now() * 0.001;
+  camera.position.x += Math.sin(t) * 0.03;
+}
+
+// Движение окружения (иллюзия бега)
+function updateEnvironment(delta) {
+  if (!state.running || state.inQuestion) return;
+  
+  const move = state.speed * delta;
+  
+  hills.forEach(h => {
+    h.position.z += move * 0.5;
+    if (h.position.z > 20) h.position.z = -350;
+  });
+  
+  trees.forEach(t => {
+    t.position.z += move * 0.8;
+    if (t.position.z > 20) t.position.z = -350;
+  });
+  
+  mountains.forEach(m => {
+    m.position.z += move * 0.2;
+    if (m.position.z > 20) m.position.z = -250;
+  });
+  
+  clouds.forEach(c => {
+    c.position.z += move * 0.15;
+    c.position.x += delta * 0.3;
+    if (c.position.z > 20) {
+      c.position.z = -200;
+      c.position.x = (Math.random()-0.5)*120;
+    }
+  });
+  
+  // Трава — обновляем позиции instanced mesh
+  for (let i = 0; i < grassData.length; i++) {
+    grassData[i].z += move;
+    if (grassData[i].z > 20) grassData[i].z = -350;
+    dummy.position.set(grassData[i].x, 0.25, grassData[i].z);
+    dummy.rotation.y = 0;
+    dummy.scale.setScalar(0.5 + (i % 5) * 0.1);
+    dummy.updateMatrix();
+    grassInstanced.setMatrixAt(i, dummy.matrix);
+  }
+  grassInstanced.instanceMatrix.needsUpdate = true;
+}
+
+// ============================================
+// СТАРТ / КОНЕЦ
+// ============================================
+function startGame() {
+  Sound.init();
+  Sound.resume();
+  Sound.click();
+  
+  state.running = true;
+  state.score = 0;
+  state.correctAnswers = 0;
+  state.totalQuestions = 0;
+  state.speed = 14;
+  state.baseSpeed = 14;
+  state.playerX = 0;
+  state.targetX = 0;
+  state.jumpY = 0;
+  state.jumping = false;
+  state.jumpVel = 0;
+  state.usedQuestions = [];
+  state.combo = 0;
+  state.waveCount = 0;
+  state.inQuestion = false;
+  state.waitingForWall = true;
+  state.lastWrongAnswer = null;
+  
+  state.walls.forEach(w => {
+    scene.remove(w.group);
+    scene.remove(w.light);
+  });
+  state.walls = [];
+  
+  stickman.position.set(0, 0, 0);
+  updateUI();
+  
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('gameOverScreen').classList.remove('show');
+  document.getElementById('hint').style.opacity = '1';
+  document.getElementById('correctAnswerBox').style.display = 'none';
+}
+
+function gameOver() {
+  state.running = false;
+  Sound.gameOver();
+  
+  document.getElementById('finalScore').textContent = state.score;
+  document.getElementById('finalCorrect').textContent = state.correctAnswers;
+  const accuracy = state.totalQuestions > 0 
+    ? Math.round((state.correctAnswers / state.totalQuestions) * 100) 
+    : 0;
+  document.getElementById('finalAccuracy').textContent = accuracy + '%';
+  
+  const box = document.getElementById('correctAnswerBox');
+  if (state.lastWrongAnswer) {
+    box.style.display = 'block';
+    box.innerHTML = `❌ Ты выбрал: <b>${state.lastWrongAnswer.chosen}</b><br>✅ Правильно: <b>${state.lastWrongAnswer.correct}</b>`;
+  } else {
+    box.style.display = 'none';
+  }
+  
+  document.getElementById('gameOverScreen').classList.add('show');
+  document.getElementById('hint').style.opacity = '0';
+}
+
+// ============================================
+// КНОПКА ЗВУКА
+// ============================================
+const soundBtn = document.getElementById('soundBtn');
+soundBtn.onclick = () => {
+  Sound.init();
+  Sound.resume();
+  Sound.enabled = !Sound.enabled;
+  soundBtn.textContent = Sound.enabled ? '🔊' : '🔇';
+  if (Sound.enabled) Sound.click();
+};
+
+// ============================================
+// ЗАПУСК
+// ============================================
+document.getElementById('startBtn').onclick = startGame;
+document.getElementById('restartBtn').onclick = startGame;
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+document.body.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+
+// Разблокировка аудио при первом клике/касании
+document.addEventListener('click', () => Sound.resume(), { once: false });
+document.addEventListener('touchstart', () => Sound.resume(), { once: false, passive: true });
+
+animate();
+</script>
+</body>
+</html>
