@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Present Simple Runner 2D — Vector Style</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#05050c; font-family:'Segoe UI',Arial,sans-serif; }
+  #game { position:fixed; inset:0; }
+  canvas { display:block; touch-action:none; }
+
+  #hud {
+    position:fixed; top:12px; left:12px; right:12px;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    pointer-events:none; z-index:10; color:#fff;
+    text-shadow:0 2px 6px rgba(0,0,0,.9);
+  }
+  #hearts { font-size:26px; letter-spacing:4px; }
+  #score { font-size:18px; font-weight:700; background:rgba(0,0,0,.4); padding:6px 14px; border-radius:20px; }
+
+  #questionBox {
+    position:fixed; left:50%; bottom:110px; transform:translateX(-50%);
+    width:min(94vw,620px); background:rgba(8,14,30,.94);
+    border:2px solid rgba(120,200,255,.65);
+    border-radius:18px; padding:16px 18px; z-index:20; color:#fff;
+    box-shadow:0 10px 40px rgba(0,120,255,.4); display:none;
+  }
+  #questionText { font-size:17px; margin-bottom:12px; line-height:1.4; text-align:center; font-weight:600; }
+  #answers { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+  .ansBtn {
+    padding:13px 8px; font-size:15px; border:none; border-radius:12px; cursor:pointer;
+    background:linear-gradient(180deg,#2a6cff,#1440aa); color:#fff; font-weight:600;
+    transition:transform .1s, box-shadow .2s; box-shadow:0 4px 0 #0a2460;
+  }
+  .ansBtn:active { transform:translateY(3px); box-shadow:0 1px 0 #0a2460; }
+  .ansBtn.correct { background:linear-gradient(180deg,#22c55e,#15803d); box-shadow:0 4px 0 #0f5a2a; }
+  .ansBtn.wrong { background:linear-gradient(180deg,#ef4444,#991b1b); box-shadow:0 4px 0 #6b1010; }
+  .ansBtn:disabled { opacity:.85; cursor:default; }
+
+  #overlay {
+    position:fixed; inset:0; z-index:50; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; color:#fff;
+    background:radial-gradient(circle at 50% 40%, rgba(15,40,100,.97), rgba(2,4,14,.99));
+    padding:24px;
+  }
+  #overlay h1 { font-size:clamp(26px,6vw,46px); margin-bottom:10px; background:linear-gradient(90deg,#60d0ff,#a78bfa); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
+  #overlay p { max-width:620px; font-size:clamp(14px,3.5vw,18px); line-height:1.5; margin-bottom:14px; opacity:.9; }
+  #startBtn {
+    margin-top:10px; padding:16px 46px; font-size:20px; font-weight:800; border:none; cursor:pointer;
+    border-radius:50px; color:#04122a; background:linear-gradient(90deg,#7ee8fa,#80ff9e);
+    box-shadow:0 8px 30px rgba(120,255,180,.45); transition:transform .15s;
+  }
+  #startBtn:active { transform:scale(.96); }
+  .hidden { display:none !important; }
+
+  #bossBar {
+    position:fixed; top:64px; left:50%; transform:translateX(-50%);
+    width:min(80vw,520px); z-index:15; display:none;
+  }
+  #bossBarLabel { color:#ffd1d1; font-size:14px; font-weight:700; text-align:center; margin-bottom:4px; text-shadow:0 2px 6px #000; }
+  #bossBarOuter { height:16px; background:rgba(0,0,0,.6); border:2px solid #ff5a5a; border-radius:10px; overflow:hidden; }
+  #bossBarInner { height:100%; width:100%; background:linear-gradient(90deg,#ff2d55,#ff9f0a); transition:width .4s; }
+
+  #msg {
+    position:fixed; top:38%; left:50%; transform:translate(-50%,-50%) scale(0);
+    font-size:clamp(22px,6vw,40px); font-weight:900; z-index:30; pointer-events:none;
+    color:#fff; text-shadow:0 0 20px rgba(0,0,0,.9); transition:transform .25s;
+  }
+  #msg.show { transform:translate(-50%,-50%) scale(1); }
+
+  #controls {
+    position:fixed; bottom:16px; left:0; right:0; z-index:12;
+    display:flex; justify-content:space-between; align-items:flex-end;
+    padding:0 16px; pointer-events:none;
+  }
+  .ctrl-group { display:flex; gap:12px; pointer-events:auto; }
+  .ctrl-btn {
+    width:62px; height:62px; border-radius:50%;
+    background:rgba(20,40,80,.8); border:2px solid rgba(120,200,255,.65);
+    color:#bfe4ff; font-size:26px; font-weight:900;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer; user-select:none; touch-action:none;
+    box-shadow:0 4px 14px rgba(0,0,0,.5);
+    transition:transform .08s, background .15s;
+  }
+  .ctrl-btn:active, .ctrl-btn.pressed {
+    background:rgba(70,140,255,.95); transform:scale(.92);
+    box-shadow:0 0 22px rgba(120,200,255,.9);
+  }
+  #jumpBtn { width:72px; height:72px; font-size:30px; }
+
+  @media (max-width:480px) {
+    .ctrl-btn { width:56px; height:56px; font-size:22px; }
+    #jumpBtn { width:64px; height:64px; font-size:26px; }
+    #questionBox { bottom:96px; padding:13px 14px; }
+    #questionText { font-size:15px; }
+    .ansBtn { padding:11px 6px; font-size:14px; }
+  }
+</style>
+</head>
+<body>
+<div id="game"><canvas id="cv"></canvas></div>
+
+<div id="hud">
+  <div id="hearts">❤️❤️❤️</div>
+  <div id="score">0 / 0</div>
+</div>
+
+<div id="bossBar">
+  <div id="bossBarLabel">👹 БОСС — Present Simple</div>
+  <div id="bossBarOuter"><div id="bossBarInner"></div></div>
+</div>
+
+<div id="questionBox">
+  <div id="questionText"></div>
+  <div id="answers"></div>
+</div>
+
+<div id="msg"></div>
+
+<div id="controls">
+  <div class="ctrl-group">
+    <div class="ctrl-btn" id="leftBtn">◀</div>
+    <div class="ctrl-btn" id="rightBtn">▶</div>
+  </div>
+  <div class="ctrl-btn" id="jumpBtn">⤒</div>
+</div>
+
+<div id="overlay">
+  <h1>Present Simple Runner 2D</h1>
+  <p>Беги по ночному неоновому городу. Управление: <b>◀ ▶</b> — смена полосы, <b>⤒</b> — прыжок (или стрелки / пробел). Правильный ответ — путь открыт. Ошибка — минус сердечко. В конце — <b>БОСС</b> на 5 вопросов!</p>
+  <button id="startBtn">▶ ИГРАТЬ</button>
+</div>
+
+<script>
+/* ============================================================
+   ВОПРОСЫ
+   ============================================================ */
+const OBSTACLE_QUESTIONS = [
+  { q: "I ___ with you.", options: ["agree", "agrees", "agreement", "agreed"], correct: 0 },
+  { q: "We ___ you.", options: ["support", "supports", "supporting", "supported"], correct: 0 },
+  { q: "You ___ it better.", options: ["know", "knows", "knowing", "knew"], correct: 0 },
+  { q: "They ___ in another country.", options: ["live", "lives", "living", "lived"], correct: 0 },
+  { q: "He always ___ for her.", options: ["pays", "pay", "paying", "paid"], correct: 0 },
+  { q: "She ___ with you.", options: ["agrees", "agree", "agreeing", "agreed"], correct: 0 },
+  { q: "It ___ from time to time.", options: ["happens", "happen", "happening", "happened"], correct: 0 },
+  { q: "He often ___ to the cinema.", options: ["goes", "go", "going", "went"], correct: 0 },
+  { q: "She ___ to work.", options: ["goes", "go", "going", "went"], correct: 0 },
+  { q: "He ___ so many problems.", options: ["has", "have", "having", "had"], correct: 0 },
+  { q: "He ___ an interesting idea.", options: ["has", "have", "having", "had"], correct: 0 },
+  { q: "She ___ Spanish.", options: ["teaches", "teach", "teaching", "taught"], correct: 0 },
+  { q: "I ___ order food there.", options: ["don't", "doesn't", "not", "am not"], correct: 0 },
+  { q: "We ___ have any questions.", options: ["don't", "doesn't", "not", "aren't"], correct: 0 },
+  { q: "You ___ understand us.", options: ["don't", "doesn't", "not", "aren't"], correct: 0 },
+  { q: "They ___ believe him.", options: ["don't", "doesn't", "not", "aren't"], correct: 0 },
+  { q: "She ___ tell me these things.", options: ["doesn't", "don't", "not", "isn't"], correct: 0 },
+  { q: "He ___ speak Spanish.", options: ["doesn't", "don't", "not", "isn't"], correct: 0 },
+  { q: "It ___ motivate me.", options: ["doesn't", "don't", "not", "isn't"], correct: 0 },
+  { q: "His girlfriend ___ everything.", options: ["knows", "know", "knowing", "knew"], correct: 0 },
+  { q: "Our teachers ___ explain it.", options: ["don't", "doesn't", "not", "aren't"], correct: 0 },
+  { q: "His girlfriend ___ feel happy.", options: ["doesn't", "don't", "not", "isn't"], correct: 0 },
+  { q: "Her boyfriend ___ know about this problem.", options: ["doesn't", "don't", "not", "isn't"], correct: 0 }
+];
+const BOSS_QUESTIONS = [
+  { q: "He ___ (go) to the cinema every week.", options: ["goes", "go", "going", "went"], correct: 0 },
+  { q: "They ___ (not / live) in another country.", options: ["don't live", "doesn't live", "not live", "aren't live"], correct: 0 },
+  { q: "She ___ (teach) Spanish at school.", options: ["teaches", "teach", "teaching", "taught"], correct: 0 },
+  { q: "I ___ (not / order) food there.", options: ["don't order", "doesn't order", "not order", "am not order"], correct: 0 },
+  { q: "It ___ (happen) from time to time.", options: ["happens", "happen", "happening", "happened"], correct: 0 }
+];
+
+/* ============================================================
+   ЗВУКИ
+   ============================================================ */
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try { audioCtx = new AC(); } catch(e) { return; }
+  }
+  if (audioCtx.state === 'suspended') { try { audioCtx.resume(); } catch(e) {} }
+}
+function beep(freq, dur = 0.12, type = 'sine', vol = 0.15) {
+  if (!audioCtx) return;
+  try {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch(e) {}
+}
+const SFX = {
+  correct() { beep(660, .1, 'sine', .18); setTimeout(() => beep(880, .15, 'sine', .18), 90); },
+  wrong()   { beep(180, .25, 'sawtooth', .18); setTimeout(() => beep(120, .3, 'sawtooth', .18), 120); },
+  jump()    { beep(420, .08, 'square', .08); },
+  heart()   { beep(300, .2, 'triangle', .2); setTimeout(() => beep(200, .3, 'triangle', .2), 150); },
+  boss()    { beep(90, .4, 'sawtooth', .25); setTimeout(() => beep(70, .5, 'sawtooth', .25), 200); },
+  win()     { [523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.18,'sine',.2), i*130)); },
+  lose()    { [400,330,260,180].forEach((f,i)=>setTimeout(()=>beep(f,.25,'triangle',.2), i*160)); }
+};
+
+/* ============================================================
+   CANVAS 2D — ОСНОВА
+   ============================================================ */
+const canvas = document.getElementById('cv');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+function resizeCanvas() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+/* ============================================================
+   СОСТОЯНИЕ ИГРЫ
+   ============================================================ */
+let gameState = 'menu'; // menu | running | question | boss | over | win
+let hearts = 3, correctCount = 0, totalAnswered = 0;
+let distance = 0;
+let speed = 420;                // px/сек (мир)
+let roadOffset = 0;
+let bossHp = 5, bossActive = false;
+let currentQuestion = null, currentObstacle = null, isBossQuestion = false;
+
+// Игрок
+const LANES = [-1, 0, 1];
+let targetLane = 0;   // индекс полосы
+let playerLaneX = 0;  // сглаженная X
+let playerY = 0;      // прыжок
+let jumpVel = 0;
+let jumping = false;
+let runTime = 0;
+
+// Мир
+const obstacles = [];   // {lane, z, qData, answered, passed}
+const buildings = [];   // {side, z, w, h, color, windows}
+const lamps = [];       // {side, z}
+let worldZ = 0;         // пройденное расстояние в мировых единицах (для спавна)
+
+// Геометрия сцены
+let horizonY = 0;
+let roadTopY = 0, roadBottomY = 0;
+let roadTopW = 0, roadBottomW = 0;
+
+function computePerspective() {
+  horizonY = H * 0.38;
+  roadTopY = horizonY;
+  roadBottomY = H * 0.92;
+  roadTopW = W * 0.14;
+  roadBottomW = W * 0.92;
+}
+computePerspective();
+window.addEventListener('resize', computePerspective);
+
+/* ============================================================
+   ПРОЕКЦИЯ (псевдо-3D в 2D)
+   z: 0 (близко) .. 1 (горизонт)  → 1 - z
+   ============================================================ */
+function project(lane, z) {
+  // z = 0 — у игрока, z = 1 — горизонт
+  const t = 1 - z;                    // 1 близко, 0 далеко
+  const y = roadTopY + (roadBottomY - roadTopY) * t;
+  const roadW = roadTopW + (roadBottomW - roadTopW) * t;
+  const laneW = roadW / 3;
+  const cx = W / 2;
+  const x = cx + lane * laneW;
+  return { x, y, scale: t, roadW, laneW };
+}
+
+/* ============================================================
+   СПАВН ЗДАНИЙ
+   ============================================================ */
+function makeBuilding(side, z) {
+  const hue = 0.55 + Math.random() * 0.18;
+  return {
+    side, z,
+    w: 0.6 + Math.random() * 0.9,
+    h: 0.4 + Math.random() * 0.9,
+    hue,
+    windows: Array.from({length: 6 + Math.floor(Math.random()*6)}, () => ({
+      u: Math.random(), v: Math.random(), on: Math.random() > 0.35
+    })),
+    antenna: Math.random() < 0.4
+  };
+}
+
+/* ============================================================
+   СПАВН ПРЕПЯТСТВИЙ
+   ============================================================ */
+function makeObstacle(lane, z) {
+  const qData = OBSTACLE_QUESTIONS[Math.floor(Math.random() * OBSTACLE_QUESTIONS.length)];
+  return { lane, z, qData, answered: false, passed: false };
+}
+
+/* ============================================================
+   ИНИЦИАЛИЗАЦИЯ МИРА
+   ============================================================ */
+function initWorld() {
+  buildings.length = 0;
+  lamps.length = 0;
+  obstacles.length = 0;
+  for (let i = 0; i < 24; i++) {
+    buildings.push(makeBuilding(-1, i / 24));
+    buildings.push(makeBuilding(1, i / 24));
+  }
+  for (let i = 0; i < 8; i++) {
+    lamps.push({ side: -1, z: i / 8 });
+    lamps.push({ side: 1, z: i / 8 });
+  }
+}
+
+/* ============================================================
+   ОТРИСОВКА ФОНА
+   ============================================================ */
+function drawSky() {
+  // Градиент ночного неба
+  const g = ctx.createLinearGradient(0, 0, 0, horizonY + 20);
+  g.addColorStop(0, '#04040c');
+  g.addColorStop(0.5, '#0a1230');
+  g.addColorStop(1, '#1a2550');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, horizonY + 20);
+
+  // Звёзды
+  ctx.save();
+  for (let i = 0; i < 120; i++) {
+    const sx = (i * 97.13) % W;
+    const sy = (i * 53.7) % horizonY;
+    const a = 0.2 + ((i * 13) % 10) / 14;
+    ctx.fillStyle = 'rgba(180,210,255,' + a + ')';
+    ctx.fillRect(sx, sy, 1.5, 1.5);
+  }
+  ctx.restore();
+
+  // Луна
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(W * 0.82, horizonY * 0.45, Math.max(28, W * 0.05), 0, Math.PI * 2);
+  const mg = ctx.createRadialGradient(W*0.82, horizonY*0.45, 5, W*0.82, horizonY*0.45, Math.max(28,W*0.05));
+  mg.addColorStop(0, 'rgba(220,235,255,1)');
+  mg.addColorStop(0.7, 'rgba(180,210,255,0.7)');
+  mg.addColorStop(1, 'rgba(120,160,230,0)');
+  ctx.fillStyle = mg;
+  ctx.fill();
+  ctx.restore();
+
+  // Дальняя дымка над горизонтом
+  const fg = ctx.createLinearGradient(0, horizonY - 40, 0, horizonY + 60);
+  fg.addColorStop(0, 'rgba(30,60,140,0)');
+  fg.addColorStop(1, 'rgba(80,120,220,0.25)');
+  ctx.fillStyle = fg;
+  ctx.fillRect(0, horizonY - 40, W, 100);
+}
+
+/* ============================================================
+   ОТРИСОВКА ДОРОГИ
+   ============================================================ */
+function drawRoad() {
+  // Поверхность
+  ctx.beginPath();
+  ctx.moveTo(W/2 - roadTopW/2, roadTopY);
+  ctx.lineTo(W/2 + roadTopW/2, roadTopY);
+  ctx.lineTo(W/2 + roadBottomW/2, roadBottomY);
+  ctx.lineTo(W/2 - roadBottomW/2, roadBottomY);
+  ctx.closePath();
+  const rg = ctx.createLinearGradient(0, roadTopY, 0, roadBottomY);
+  rg.addColorStop(0, '#0d0d1a');
+  rg.addColorStop(1, '#151525');
+  ctx.fillStyle = rg;
+  ctx.fill();
+
+  // Неоновые бортики
+  ctx.strokeStyle = 'rgba(70,140,255,0.85)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W/2 - roadTopW/2, roadTopY); ctx.lineTo(W/2 - roadBottomW/2, roadBottomY);
+  ctx.moveTo(W/2 + roadTopW/2, roadTopY); ctx.lineTo(W/2 + roadBottomW/2, roadBottomY);
+  ctx.stroke();
+
+  // Разметка полос — бегущие пунктиры
+  for (let laneLine = -1; laneLine <= 1; laneLine += 2) {
+    for (let k = 0; k < 14; k++) {
+      const z1 = ((k / 14) + (roadOffset % 1)) % 1;
+      const z2 = Math.min(1, z1 + 0.035);
+      const p1 = project(laneLine * 0.5, 1 - z1);
+      const p2 = project(laneLine * 0.5, 1 - z2);
+      ctx.strokeStyle = 'rgba(90,150,255,' + (0.25 + (1-z1)*0.5) + ')';
+      ctx.lineWidth = Math.max(1, 4 * p1.scale);
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+    }
+  }
+}
+
+/* ============================================================
+   ОТРИСОВКА ЗДАНИЙ
+   ============================================================ */
+function drawBuildings() {
+  const sorted = buildings.slice().sort((a, b) => a.z - b.z);
+  for (const b of sorted) {
+    const z = b.z;
+    if (z < 0 || z > 1) continue;
+    const p = project(b.side * 2.1, z);
+    const t = p.scale;
+    const bw = b.w * p.roadW * 0.55;
+    const bh = b.h * (H * 0.55) * t;
+
+    const baseX = p.x + b.side * (p.roadW * 0.5 + bw * 0.5);
+    const baseY = p.y;
+
+    // Корпус
+    ctx.fillStyle = 'hsl(' + (b.hue*360) + ', 40%, ' + (5 + t*4) + '%)';
+    ctx.fillRect(baseX - bw/2, baseY - bh, bw, bh);
+
+    // Неоновая полоса снизу
+    ctx.fillStyle = 'hsla(' + (b.hue*360) + ', 90%, 60%, ' + (0.5 + t*0.4) + ')';
+    ctx.fillRect(baseX - bw/2, baseY - 3*t, bw, Math.max(2, 3*t));
+
+    // Окна
+    for (const w of b.windows) {
+      if (!w.on) continue;
+      const wx = baseX - bw/2 + w.u * bw;
+      const wy = baseY - bh + w.v * bh;
+      ctx.fillStyle = 'hsla(' + (b.hue*360 + 20) + ', 95%, 70%, ' + (0.55 + t*0.4) + ')';
+      const ws = Math.max(1, bw * 0.06);
+      ctx.fillRect(wx - ws/2, wy - ws/2, ws, ws * 1.4);
+    }
+
+    // Антенна
+    if (b.antenna) {
+      ctx.strokeStyle = 'hsla(' + (b.hue*360) + ', 90%, 65%, ' + (0.7*t) + ')';
+      ctx.lineWidth = Math.max(1, 1.5*t);
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY - bh);
+      ctx.lineTo(baseX, baseY - bh - bh*0.35);
+      ctx.stroke();
+      ctx.fillStyle = '#ff3355';
+      ctx.beginPath();
+      ctx.arc(baseX, baseY - bh - bh*0.35, Math.max(1.5, 3*t), 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+}
+
+/* ============================================================
+   ОТРИСОВКА ФОНАРЕЙ
+   ============================================================ */
+function drawLamps() {
+  for (const l of lamps) {
+    if (l.z < 0 || l.z > 1) continue;
+    const p = project(l.side * 2.0, l.z);
+    const t = p.scale;
+    const x = p.x + l.side * (p.roadW * 0.52);
+    const y = p.y;
+
+    // Столб
+    ctx.strokeStyle = 'rgba(60,90,150,' + (0.5*t + 0.2) + ')';
+    ctx.lineWidth = Math.max(1, 3*t);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - 40*t);
+    ctx.stroke();
+
+    // Лампа
+    ctx.save();
+    const glowR = Math.max(6, 22*t);
+    const lg = ctx.createRadialGradient(x, y - 40*t, 1, x, y - 40*t, glowR);
+    lg.addColorStop(0, 'rgba(255,190,110,' + (0.9*t) + ')');
+    lg.addColorStop(1, 'rgba(255,150,60,0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(x, y - 40*t, glowR, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+/* ============================================================
+   ОТРИСОВКА ПРЕПЯТСТВИЙ
+   ============================================================ */
+function drawObstacles() {
+  const sorted = obstacles.slice().sort((a, b) => b.z - a.z);
+  for (const o of sorted) {
+    if (o.z < 0 || o.z > 1) continue;
+    const p = project(o.lane, o.z);
+    const t = p.scale;
+    const gateW = p.laneW * 0.9;
+    const gateH = 120 * t;
+    const x = p.x;
+    const y = p.y;
+
+    // Врата
+    ctx.strokeStyle = 'rgba(255,60,90,' + (0.5 + t*0.5) + ')';
+    ctx.lineWidth = Math.max(2, 4*t);
+    ctx.beginPath();
+    ctx.moveTo(x - gateW/2, y);
+    ctx.lineTo(x - gateW/2, y - gateH);
+    ctx.moveTo(x + gateW/2, y);
+    ctx.lineTo(x + gateW/2, y - gateH);
+    ctx.moveTo(x - gateW/2, y - gateH);
+    ctx.lineTo(x + gateW/2, y - gateH);
+    ctx.stroke();
+
+    // Свечение
+    const gg = ctx.createRadialGradient(x, y - gateH/2, 2, x, y - gateH/2, gateH*0.8);
+    gg.addColorStop(0, 'rgba(255,60,90,' + (0.35*t) + ')');
+    gg.addColorStop(1, 'rgba(255,60,90,0)');
+    ctx.fillStyle = gg;
+    ctx.fillRect(x - gateW, y - gateH*1.4, gateW*2, gateH*1.6);
+
+    // Знак вопроса
+    ctx.save();
+    ctx.translate(x, y - gateH - 8*t);
+    ctx.fillStyle = 'rgba(255,190,60,' + (0.7 + t*0.3) + ')';
+    ctx.font = 'bold ' + Math.max(10, 30*t) + 'px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', 0, 0);
+    ctx.restore();
+  }
+}
+
+/* ============================================================
+   ОТРИСОВКА ИГРОКА (силуэт в стиле Vector)
+   ============================================================ */
+function drawPlayer() {
+  // Позиция игрока: чуть выше низа экрана
+  const baseY = H * 0.78;
+  const cx = W / 2 + playerLaneX * (roadBottomW / 6);
+  const py = baseY - playerY;
+
+  const scale = Math.min(W, H) / 700;
+  const s = scale * 1.1;
+
+  ctx.save();
+  ctx.translate(cx, py);
+  ctx.scale(s, s);
+
+  // Тень на земле
+  ctx.save();
+  ctx.globalAlpha = 0.5 - playerY*0.002;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 26, 7, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+
+  // Свечение-аура
+  const auraR = 40 + Math.sin(runTime*4)*6;
+  const ag = ctx.createRadialGradient(0, -20, 4, 0, -20, auraR);
+  ag.addColorStop(0, 'rgba(0,200,255,0.22)');
+  ag.addColorStop(1, 'rgba(0,200,255,0)');
+  ctx.fillStyle = ag;
+  ctx.beginPath();
+  ctx.arc(0, -20, auraR, 0, Math.PI*2);
+  ctx.fill();
+
+  // Ноги
+  const swing = Math.sin(runTime * 14);
+  ctx.strokeStyle = '#0f1626';
+  ctx.lineWidth = 9;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-4, -22);
+  ctx.lineTo(-4 + swing*10, -4);
+  ctx.moveTo(4, -22);
+  ctx.lineTo(4 - swing*10, -4);
+  ctx.stroke();
+
+  // Руки
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(-10, -50);
+  ctx.lineTo(-14 - swing*8, -30);
+  ctx.moveTo(10, -50);
+  ctx.lineTo(14 + swing*8, -30);
+  ctx.stroke();
+
+  // Туловище
+  ctx.fillStyle = '#0f1626';
+  ctx.beginPath();
+  ctx.ellipse(0, -46, 13, 18, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  // Голова
+  ctx.fillStyle = '#0f1626';
+  ctx.beginPath();
+  ctx.arc(0, -72, 11, 0, Math.PI*2);
+  ctx.fill();
+
+  // Визор
+  ctx.fillStyle = '#00ffff';
+  ctx.shadowColor = '#00ffff';
+  ctx.shadowBlur = 10;
+  ctx.fillRect(2, -75, 9, 3.5);
+  ctx.shadowBlur = 0;
+
+  // Неоновая полоска на туловище
+  ctx.strokeStyle = 'rgba(0,200,255,0.85)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-9, -46);
+  ctx.lineTo(9, -46);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/* ============================================================
+   ОТРИСОВКА БОССА
+   ============================================================ */
+function drawBoss() {
+  if (!bossMesh) return;
+  // bossMesh.z — 0..1, где 0.5 — центр
+  const z = bossMesh.z;
+  if (z < 0.05 || z > 0.95) return;
+
+  const p = project(0, z);
+  const t = p.scale * 2.2;
+  const cx = W/2;
+  const cy = roadTopY + (roadBottomY - roadTopY) * (1 - z) * 0.9;
+  const r = Math.min(W, H) * 0.12 * t;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Аура
+  const ag = ctx.createRadialGradient(0, 0, r*0.2, 0, 0, r*1.8);
+  ag.addColorStop(0, 'rgba(255,0,102,0.5)');
+  ag.addColorStop(1, 'rgba(255,0,102,0)');
+  ctx.fillStyle = ag;
+  ctx.beginPath();
+  ctx.arc(0, 0, r*1.8, 0, Math.PI*2);
+  ctx.fill();
+
+  // Тело-кристалл
+  ctx.fillStyle = '#1a0022';
+  ctx.strokeStyle = '#ff0066';
+  ctx.lineWidth = Math.max(2, 3*t);
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + runTime * 0.5;
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Глаза
+  ctx.fillStyle = '#ff2200';
+  ctx.shadowColor = '#ff2200';
+  ctx.shadowBlur = 15;
+  ctx.beginPath();
+  ctx.arc(-r*0.35, -r*0.2, r*0.15, 0, Math.PI*2);
+  ctx.arc(r*0.35, -r*0.2, r*0.15, 0, Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Рога
+  ctx.strokeStyle = '#ff3300';
+  ctx.lineWidth = Math.max(2, 4*t);
+  ctx.beginPath();
+  ctx.moveTo(-r*0.5, -r*0.7);
+  ctx.lineTo(-r*0.9, -r*1.3);
+  ctx.moveTo(r*0.5, -r*0.7);
+  ctx.lineTo(r*0.9, -r*1.3);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/* ============================================================
+   ОБНОВЛЕНИЕ МИРА
+   ============================================================ */
+function updateWorld(dt) {
+  // Скорость в мировых единицах
+  const worldSpeed = (speed / H) * dt; // норм. единицы/сек
+
+  roadOffset += worldSpeed * 6;
+  distance += speed * dt;
+
+  // Двигаем здания и фонари к игроку (z уменьшается)
+  for (const b of buildings) {
+    b.z -= worldSpeed * 1.0;
+    if (b.z < 0) {
+      b.z = 1.05;
+      Object.assign(b, makeBuilding(b.side, b.z));
+    }
+  }
+  for (const l of lamps) {
+    l.z -= worldSpeed * 1.2;
+    if (l.z < 0) l.z = 1.05;
+  }
+
+  // Двигаем препятствия
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    o.z -= worldSpeed * 0.9;
+
+    // Столкновение: если z в диапазоне и полоса совпадает
+    if (!o.answered && o.z < 0.16 && o.z > 0.05 && o.lane === targetLane && !jumping) {
+      o.answered = true;
+      showQuestion(o.qData, o, false);
+      return;
+    }
+
+    // Пропустили
+    if (o.z <= 0.02) {
+      if (!o.answered) {
+        hearts--;
+        updateHearts();
+        SFX.heart();
+        if (hearts <= 0) { loseGame(); return; }
+      }
+      obstacles.splice(i, 1);
+    }
+  }
+
+  // Спавн препятствий
+  if (distance > worldZ + 700 && !bossActive) {
+    worldZ = distance;
+    if (obstacles.length < 2 && Math.random() < 0.85) {
+      obstacles.push(makeObstacle(Math.floor(Math.random()*3) - 1, 1.0));
+    }
+  }
+
+  // Босс
+  if (distance > 3000 && !bossActive && hearts > 0) {
+    bossActive = true;
+    bossMesh = { z: 1.0 };
+    document.getElementById('bossBar').style.display = 'block';
+    updateBossBar();
+    SFX.boss();
+  }
+
+  if (bossActive && bossMesh) {
+    bossMesh.z -= worldSpeed * 0.55;
+    if (bossMesh.z <= 0.25 && gameState === 'boss') {
+      gameState = 'question';
+      nextBossQuestion();
+      return;
+    }
+  }
+}
+
+/* ============================================================
+   ВОПРОСЫ
+   ============================================================ */
+function showQuestion(qData, obstacle, bossQ = false) {
+  gameState = 'question';
+  currentQuestion = qData;
+  currentObstacle = obstacle;
+  isBossQuestion = bossQ;
+
+  const box = document.getElementById('questionBox');
+  const qText = document.getElementById('questionText');
+  const answers = document.getElementById('answers');
+  box.style.display = 'block';
+  qText.textContent = qData.q;
+  answers.innerHTML = '';
+
+  const order = qData.options.map((_, i) => i);
+  const shuffled = order.slice().sort(() => Math.random() - 0.5);
+
+  shuffled.forEach((origIdx) => {
+    const btn = document.createElement('button');
+    btn.className = 'ansBtn';
+    btn.textContent = qData.options[origIdx];
+    btn.dataset.orig = origIdx;
+    btn.addEventListener('click', () => answerQuestion(origIdx, btn));
+    answers.appendChild(btn);
+  });
+}
+
+function answerQuestion(chosenIdx, btn) {
+  if (gameState !== 'question') return;
+  const q = currentQuestion;
+  const buttons = document.querySelectorAll('.ansBtn');
+  buttons.forEach(b => b.disabled = true);
+
+  totalAnswered++;
+  if (chosenIdx === q.correct) {
+    btn.classList.add('correct');
+    SFX.correct();
+    correctCount++;
+    showMsg('✅ Верно!', '#7CFFB2');
+    setTimeout(() => {
+      hideQuestion();
+      if (isBossQuestion) {
+        bossHp--;
+        updateBossBar();
+        beep(700, .2, 'sine', .2);
+        if (bossHp <= 0) { winGame(); return; }
+        setTimeout(() => nextBossQuestion(), 600);
+      } else {
+        if (currentObstacle) {
+          const idx = obstacles.indexOf(currentObstacle);
+          if (idx >= 0) obstacles.splice(idx, 1);
+          currentObstacle = null;
+        }
+        gameState = 'running';
+      }
+      updateScore();
+    }, 600);
+  } else {
+    btn.classList.add('wrong');
+    buttons.forEach(b => {
+      if (parseInt(b.dataset.orig) === q.correct) b.classList.add('correct');
+    });
+    SFX.wrong();
+    hearts--;
+    updateHearts();
+    showMsg('❌ Ошибка!', '#FF6B6B');
+    setTimeout(() => {
+      hideQuestion();
+      if (isBossQuestion) {
+        if (hearts <= 0) { loseGame(); return; }
+        setTimeout(() => nextBossQuestion(), 600);
+      } else {
+        if (currentObstacle) {
+          const idx = obstacles.indexOf(currentObstacle);
+          if (idx >= 0) obstacles.splice(idx, 1);
+          currentObstacle = null;
+        }
+        if (hearts <= 0) { loseGame(); return; }
+        gameState = 'running';
+      }
+      updateScore();
+    }, 1100);
+  }
+}
+
+function nextBossQuestion() {
+  if (bossHp <= 0) { winGame(); return; }
+  const idx = Math.floor(Math.random() * BOSS_QUESTIONS.length);
+  showQuestion(BOSS_QUESTIONS[idx], null, true);
+}
+
+function hideQuestion() {
+  document.getElementById('questionBox').style.display = 'none';
+}
+
+/* ============================================================
+   HUD
+   ============================================================ */
+function updateHearts() {
+  document.getElementById('hearts').textContent = '❤️'.repeat(Math.max(0, hearts)) + '🖤'.repeat(Math.max(0, 3 - hearts));
+}
+function updateScore() {
+  document.getElementById('score').textContent = correctCount + ' / ' + totalAnswered;
+}
+let msgTimer = null;
+function showMsg(text, color) {
+  const m = document.getElementById('msg');
+  m.textContent = text;
+  m.style.color = color || '#fff';
+  m.classList.add('show');
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => m.classList.remove('show'), 800);
+}
+function updateBossBar() {
+  document.getElementById('bossBarInner').style.width = (bossHp / 5 * 100) + '%';
+}
+
+/* ============================================================
+   УПРАВЛЕНИЕ
+   ============================================================ */
+function bindControls() {
+  const left = document.getElementById('leftBtn');
+  const right = document.getElementById('rightBtn');
+  const jumpBtn = document.getElementById('jumpBtn');
+
+  const moveLeft = () => {
+    if (gameState !== 'running') return;
+    targetLane = Math.max(-1, targetLane - 1);
+    beep(520, .06, 'square', .06);
+  };
+  const moveRight = () => {
+    if (gameState !== 'running') return;
+    targetLane = Math.min(1, targetLane + 1);
+    beep(520, .06, 'square', .06);
+  };
+  const doJump = () => {
+    if (gameState !== 'running') return;
+    if (!jumping) { jumping = true; jumpVel = 620; SFX.jump(); }
+  };
+
+  [left, right, jumpBtn].forEach(el => {
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.classList.add('pressed'); });
+    el.addEventListener('pointerup', () => el.classList.remove('pressed'));
+    el.addEventListener('pointerleave', () => el.classList.remove('pressed'));
+  });
+  left.addEventListener('pointerdown', (e) => { e.preventDefault(); moveLeft(); });
+  right.addEventListener('pointerdown', (e) => { e.preventDefault(); moveRight(); });
+  jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); doJump(); });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveLeft();
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveRight();
+    else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') { e.preventDefault(); doJump(); }
+  });
+}
+
+/* ============================================================
+   ГЛАВНЫЙ ЦИКЛ
+   ============================================================ */
+let lastT = 0;
+function loop(t) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((t - lastT) / 1000, 0.05);
+  lastT = t;
+
+  // Сглаживание позиции игрока
+  const targetX = LANES[targetLane + 1];
+  playerLaneX += (targetX - playerLaneX) * Math.min(1, dt * 12);
+
+  // Прыжок
+  if (jumping) {
+    playerY += jumpVel * dt;
+    jumpVel -= 1800 * dt;
+    if (playerY <= 0) { playerY = 0; jumping = false; jumpVel = 0; }
+  }
+
+  // Анимация бега
+  if (gameState === 'running') runTime += dt * 1.0;
+  else runTime += dt * 0.3;
+
+  // Обновление мира
+  if (gameState === 'running' || gameState === 'boss') {
+    updateWorld(dt);
+  }
+
+  // ===== ОТРИСОВКА =====
+  ctx.clearRect(0, 0, W, H);
+  drawSky();
+  drawRoad();
+  drawBuildings();
+  drawLamps();
+  drawObstacles();
+  if (bossActive && bossMesh) drawBoss();
+  drawPlayer();
+
+  // Затемнение при вопросе
+  if (gameState === 'question') {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+/* ============================================================
+   СТАРТ / КОНЕЦ
+   ============================================================ */
+let bossMesh = null;
+
+function startGame() {
+  initAudio();
+  document.getElementById('overlay').classList.add('hidden');
+  gameState = 'running';
+  hearts = 3; correctCount = 0; totalAnswered = 0;
+  distance = 0; worldZ = 0;
+  bossHp = 5; bossActive = false; bossMesh = null;
+  targetLane = 0; playerLaneX = 0;
+  playerY = 0; jumping = false; jumpVel = 0;
+  updateHearts(); updateScore();
+  document.getElementById('bossBar').style.display = 'none';
+  hideQuestion();
+  initWorld();
+  document.getElementById('msg').classList.remove('show');
+}
+
+function loseGame() {
+  gameState = 'over';
+  SFX.lose();
+  showEndScreen('💀 Игра окончена', 'Ты ответил правильно на ' + correctCount + ' из ' + totalAnswered + ' вопросов.<br>Сердечки закончились. Попробуй ещё раз!');
+}
+
+function winGame() {
+  gameState = 'win';
+  SFX.win();
+  bossMesh = null;
+  document.getElementById('bossBar').style.display = 'none';
+  showEndScreen('🏆 Победа!', 'Ты победил БОССА Present Simple!<br>Правильных ответов: ' + correctCount + ' из ' + totalAnswered + '.<br>Ты отлично знаешь Present Simple!');
+}
+
+function showEndScreen(title, text) {
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('hidden');
+  overlay.innerHTML =
+    '<h1>' + title + '</h1>' +
+    '<p>' + text + '</p>' +
+    '<button id="startBtn">🔄 Играть снова</button>';
+  document.getElementById('startBtn').onclick = startGame;
+}
+
+/* ============================================================
+   ЗАПУСК
+   ============================================================ */
+window.addEventListener('load', () => {
+  initWorld();
+  bindControls();
+  document.getElementById('startBtn').onclick = startGame;
+  updateHearts(); updateScore();
+  requestAnimationFrame(loop);
+});
+</script>
+</body>
+</html>
