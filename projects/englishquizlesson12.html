@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CS: English Strike — Lesson #12</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    body {
+      background: #0b0e14;
+      color: #fff;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* HUD - Верхняя панель в стиле CS:GO */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 12px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+      background: linear-gradient(180deg, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0) 100%);
+    }
+
+    .hud-box {
+      background: rgba(15, 20, 30, 0.78);
+      border: 1px solid rgba(255, 170, 0, 0.4);
+      border-radius: 6px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      backdrop-filter: blur(4px);
+    }
+
+    .lives {
+      font-size: 22px;
+      letter-spacing: 3px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      color: #9aa5b4;
+      letter-spacing: 1px;
+    }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 800;
+      color: #ffb703;
+    }
+
+    /* Полоса здоровья Босса */
+    #boss-bar-container {
+      position: fixed;
+      top: 68px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(440px, 88vw);
+      background: rgba(15, 20, 30, 0.9);
+      border: 2px solid #e63946;
+      border-radius: 8px;
+      padding: 8px 12px;
+      display: none;
+      z-index: 12;
+      box-shadow: 0 0 20px rgba(230, 57, 70, 0.5);
+    }
+
+    #boss-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: #ff4d6d;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    #boss-hp-bg {
+      width: 100%;
+      height: 14px;
+      background: #2b090e;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    #boss-hp-fill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #d90429, #ff758f);
+      transition: width 0.35s ease;
+    }
+
+    /* Вспышка урона по экрану */
+    #damage-flash {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle, transparent 40%, rgba(220, 20, 30, 0.75) 100%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 15;
+      transition: opacity 0.25s ease;
+    }
+
+    /* Killfeed (уведомления справа) */
+    #killfeed {
+      position: fixed;
+      top: 70px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 11;
+    }
+
+    .kill-item {
+      background: rgba(10, 14, 20, 0.85);
+      border-left: 3px solid #ffb703;
+      padding: 5px 10px;
+      font-size: 13px;
+      border-radius: 4px;
+      animation: fadeOut 3s forwards;
+    }
+
+    @keyframes fadeOut {
+      0% { opacity: 1; transform: translateX(0); }
+      75% { opacity: 1; }
+      100% { opacity: 0; transform: translateX(20px); }
+    }
+
+    /* Модальное окно вопроса */
+    #quiz-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 10, 18, 0.84);
+      backdrop-filter: blur(6px);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+      z-index: 30;
+    }
+
+    .quiz-card {
+      background: linear-gradient(145deg, #161e2e, #0f1522);
+      border: 2px solid #ffb703;
+      border-radius: 14px;
+      width: 100%;
+      max-width: 540px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), 0 0 25px rgba(255, 183, 3, 0.2);
+      animation: popIn 0.2s ease-out;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.92); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .quiz-badge {
+      display: inline-block;
+      background: #ffb703;
+      color: #0b0e14;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+
+    .quiz-badge.boss-badge {
+      background: #e63946;
+      color: #fff;
+    }
+
+    #quiz-prompt {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.4;
+      margin-bottom: 8px;
+      color: #f8fafc;
+    }
+
+    #quiz-hint {
+      font-size: 14px;
+      color: #94a3b8;
+      margin-bottom: 18px;
+    }
+
+    .options-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .option-btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f1f5f9;
+      padding: 14px 16px;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .option-btn:hover {
+      background: #283548;
+      border-color: #ffb703;
+      transform: translateX(4px);
+    }
+
+    .option-btn:active {
+      transform: scale(0.98);
+    }
+
+    .option-key {
+      background: #0f172a;
+      color: #ffb703;
+      font-weight: 800;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    .option-btn.correct {
+      background: #15803d !important;
+      border-color: #4ade80 !important;
+      color: #fff;
+    }
+
+    .option-btn.wrong {
+      background: #b91c1c !important;
+      border-color: #f87171 !important;
+      color: #fff;
+    }
+
+    /* Стартовый и финальный экраны */
+    .overlay-screen {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(20, 28, 45, 0.94), rgba(8, 11, 18, 0.98));
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 24px;
+      z-index: 40;
+    }
+
+    .game-title {
+      font-size: clamp(32px, 6vw, 56px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #ffb703, #fb8500);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      font-size: 16px;
+      color: #cbd5e1;
+      max-width: 520px;
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }
+
+    .rules-box {
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid rgba(255, 183, 3, 0.3);
+      border-radius: 12px;
+      padding: 16px 22px;
+      max-width: 480px;
+      text-align: left;
+      margin-bottom: 28px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #e2e8f0;
+    }
+
+    .rules-box li {
+      margin-left: 18px;
+      margin-bottom: 6px;
+    }
+
+    .primary-btn {
+      background: linear-gradient(135deg, #ffb703, #fb8500);
+      color: #0b0e14;
+      border: none;
+      padding: 16px 38px;
+      font-size: 18px;
+      font-weight: 900;
+      border-radius: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      cursor: pointer;
+      box-shadow: 0 8px 25px rgba(251, 133, 0, 0.4);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .primary-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 30px rgba(251, 133, 0, 0.6);
+    }
+
+    .primary-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* Мобильное управление */
+    #mobile-controls {
+      position: fixed;
+      bottom: 22px;
+      left: 0;
+      width: 100%;
+      padding: 0 24px;
+      display: none;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .touch-zone {
+      pointer-events: auto;
+      display: flex;
+      gap: 14px;
+    }
+
+    .ctrl-btn {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.72);
+      border: 2px solid rgba(255, 183, 3, 0.55);
+      color: #fff;
+      font-size: 24px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+
+    .ctrl-btn:active {
+      background: rgba(255, 183, 3, 0.45);
+      transform: scale(0.94);
+    }
+
+    #fire-btn {
+      width: 78px;
+      height: 78px;
+      background: rgba(230, 57, 70, 0.78);
+      border-color: #ffccd5;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 1px;
+    }
+
+    @media (pointer: coarse), (max-width: 820px) {
+      #mobile-controls {
+        display: flex;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Верхний HUD -->
+  <div id="hud">
+    <div class="hud-box">
+      <div>
+        <div class="stat-label">Жизни (HP)</div>
+        <div class="lives" id="lives-display">❤️❤️❤️</div>
+      </div>
+    </div>
+
+    <div class="hud-box">
+      <div>
+        <div class="stat-label">Этап</div>
+        <div class="stat-value" id="stage-display">1 / 6</div>
+      </div>
+    </div>
+
+    <div class="hud-box">
+      <div>
+        <div class="stat-label">Очки</div>
+        <div class="stat-value" id="score-display">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Полоса Босса -->
+  <div id="boss-bar-container">
+    <div id="boss-title">
+      <span>☠️ BOSS: JUGGERNAUT</span>
+      <span id="boss-hp-text">5 / 5</span>
+    </div>
+    <div id="boss-hp-bg">
+      <div id="boss-hp-fill"></div>
+    </div>
+  </div>
+
+  <div id="killfeed"></div>
+  <div id="damage-flash"></div>
+
+  <!-- Игровой экран -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Мобильные кнопки управления -->
+  <div id="mobile-controls">
+    <div class="touch-zone">
+      <button class="ctrl-btn" id="btn-left">◀</button>
+      <button class="ctrl-btn" id="btn-right">▶</button>
+    </div>
+    <div class="touch-zone">
+      <button class="ctrl-btn" id="fire-btn">FIRE</button>
+    </div>
+  </div>
+
+  <!-- Модальное окно вопроса -->
+  <div id="quiz-modal">
+    <div class="quiz-card">
+      <div class="quiz-badge" id="quiz-badge">🎯 ПОПАДАНИЕ! ПОДТВЕРДИТЕ ВЫСТРЕЛ</div>
+      <div id="quiz-prompt">Переведите предложение:</div>
+      <div id="quiz-hint">Выберите правильный вариант по Уроку №12</div>
+      <div class="options-grid" id="options-container"></div>
+    </div>
+  </div>
+
+  <!-- Стартовый экран -->
+  <div class="overlay-screen" id="start-screen">
+    <div class="game-title">CS: ENGLISH STRIKE</div>
+    <div class="subtitle">Тактический шутер для закрепления <strong>Урока №12</strong> (I like / I'd like / I need)</div>
+    <ul class="rules-box">
+      <li>🎯 <strong>Цель:</strong> Наведите прицел на бойца противника и выстрелите (клик мышью, тап по врагу или кнопка FIRE).</li>
+      <li>🧠 <strong>Выстрел = Вопрос:</strong> Ответьте правильно, чтобы поразить цель. Ошибка отнимает <strong>1 жизнь</strong> (всего 3 ❤️).</li>
+      <li>👹 <strong>Финальный Босс:</strong> В конце выйдет Босс — чтобы победить его, нужно ответить на <strong>5 вопросов</strong>!</li>
+      <li>🕹️ <strong>Управление:</strong> На ПК — мышь + клавиши A/D (или стрелки). На телефоне — экранные кнопки или тап по врагу.</li>
+    </ul>
+    <button class="primary-btn" id="start-btn">НАЧАТЬ МИССИЮ</button>
+  </div>
+
+  <!-- Экран окончания игры -->
+  <div class="overlay-screen" id="end-screen" style="display: none;">
+    <div class="game-title" id="end-title">МИССИЯ ВЫПОЛНЕНА!</div>
+    <div class="subtitle" id="end-subtitle">Отличная работа! Все знания по Уроку №12 закреплены.</div>
+    <div class="rules-box" style="text-align: center; font-size: 18px;">
+      Ваш итоговый счёт: <strong style="color: #ffb703; font-size: 24px;" id="final-score">0</strong>
+    </div>
+    <button class="primary-btn" id="restart-btn">ИГРАТЬ СНОВА</button>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. БАЗА ВОПРОСОВ ПО УРОКУ №12 (дарси 12.docx)
+    // ==========================================
+    const LESSON_12_QUESTIONS = [
+      {
+        prompt: "Как правильно сказать: «Мне это нравится»?",
+        hint: "Конструкция: I like",
+        options: ["I like it", "I likes it", "I'd like it", "I need it"],
+        correct: 0
+      },
+      {
+        prompt: "Выберите правильный перевод: «Ему это нравится»",
+        hint: "Обратите внимание на окончание глагола с He / She",
+        options: ["He like it", "He likes it", "He is like it", "He need it"],
+        correct: 1
+      },
+      {
+        prompt: "Как сказать: «Ей это нравится»?",
+        hint: "Конструкция: She + like...",
+        options: ["She like it", "She liking it", "She likes it", "She'd like it"],
+        correct: 2
+      },
+      {
+        prompt: "Переведите: «Мне очень нравится этот канал»",
+        hint: "Слово «очень» — really",
+        options: [
+          "I really like this channel",
+          "I like really this channel",
+          "I need this channel",
+          "I'd like this channel"
+        ],
+        correct: 0
+      },
+      {
+        prompt: "Как сказать: «Мне также нравится этот плейлист»?",
+        hint: "Слово «также» ставится перед глаголом",
+        options: [
+          "I like also this playlist",
+          "I also like this playlist",
+          "I'd like this playlist",
+          "We also need this playlist"
+        ],
+        correct: 1
+      },
+      {
+        prompt: "Переведите: «Я бы хотел чашку кофе»",
+        hint: "Вежливая конструкция: I'd like...",
+        options: [
+          "I like a cup of coffee",
+          "I need a cup of coffee",
+          "I'd like a cup of coffee",
+          "I want cup of coffee"
+        ],
+        correct: 2
+      },
+      {
+        prompt: "Как сказать: «Я бы хотел чашку чая»?",
+        hint: "Конструкция: I'd like...",
+        options: [
+          "I'd like a cup of tea",
+          "I like a cup of tea",
+          "I try a cup of tea",
+          "I need cup of tea"
+        ],
+        correct: 0
+      },
+      {
+        prompt: "Переведите: «Я бы хотел знать больше английских слов»",
+        hint: "I'd like to know...",
+        options: [
+          "I like know more English words",
+          "I'd like to know more English words",
+          "I need know more English words",
+          "I want knowing English words"
+        ],
+        correct: 1
+      },
+      {
+        prompt: "Как сказать: «Я бы хотел обсудить это с тобой»?",
+        hint: "Обсудить — discuss",
+        options: [
+          "I'd like to discuss it with you",
+          "I like discuss it with you",
+          "I need discuss it with you",
+          "I'd like discuss with you it"
+        ],
+        correct: 0
+      },
+      {
+        prompt: "Переведите: «Мне это нужно» / «Нам это нужно»",
+        hint: "Конструкция: I need / We need",
+        options: [
+          "I like it / We like it",
+          "I need it / We need it",
+          "I needs it / We needs it",
+          "I'd like it / We'd like it"
+        ],
+        correct: 1
+      },
+      {
+        prompt: "Выберите верный вариант: «Ему это нужно» / «Ей это нужно»",
+        hint: "С местоимениями He / She добавляется -s",
+        options: [
+          "He need it / She need it",
+          "He needs it / She needs it",
+          "He'd need it / She'd need it",
+          "He is need it / She is need it"
+        ],
+        correct: 1
+      },
+      {
+        prompt: "Как сказать: «Мне нужно позвонить ему»?",
+        hint: "После need перед глаголом ставится частица to",
+        options: [
+          "I need call him",
+          "I need to call he",
+          "I need to call him",
+          "I like to call him"
+        ],
+        correct: 2
+      },
+      {
+        prompt: "Переведите: «Мне нужно позвонить ей» / «Мне нужно позвонить им»",
+        hint: "Ей — her, им — them",
+        options: [
+          "I need to call she / I need to call they",
+          "I need to call her / I need to call them",
+          "I need call her / I need call them",
+          "I'd like call her / I'd like call them"
+        ],
+        correct: 1
+      },
+      {
+        prompt: "Как сказать: «Мне действительно нужны эти уроки»?",
+        hint: "Действительно — really, эти уроки — these lessons",
+        options: [
+          "I really need these lessons",
+          "I need really this lessons",
+          "I really like these lessons",
+          "I'd like these lessons"
+        ],
+        correct: 0
+      },
+      {
+        prompt: "Переведите: «Мне действительно нужно выучить английский как можно скорее»",
+        hint: "Как можно скорее — as soon as possible",
+        options: [
+          "I really like to learn English as soon as possible",
+          "I really need learn English soon",
+          "I really need to learn English as soon as possible",
+          "I want learn English as soon as possible"
+        ],
+        correct: 2
+      },
+      {
+        prompt: "Как правильно перевести: «Я пытаюсь сделать это»?",
+        hint: "Пытаться — try",
+        options: [
+          "I want to do it",
+          "I need to do it",
+          "I try to do it",
+          "I'd like to do it"
+        ],
+        correct: 2
+      },
+      {
+        prompt: "Переведите: «Я хочу тренировать мою память»",
+        hint: "Память — memory",
+        options: [
+          "I need to train my memory",
+          "I want to train my memory",
+          "I want train my memory",
+          "I try train my memory"
+        ],
+        correct: 1
+      },
+      {
+        prompt: "Как сказать: «Я хочу тренироваться более регулярно»?",
+        hint: "Более регулярно — more regularly",
+        options: [
+          "I want to train more regularly",
+          "I want train more regular",
+          "I need to train regular",
+          "I like train more regularly"
+        ],
+        correct: 0
+      },
+      {
+        prompt: "Переведите: «Нам нужно заплатить за это»",
+        hint: "Заплатить за — pay for",
+        options: [
+          "We need pay it",
+          "We need to pay for it",
+          "We want pay for it",
+          "We like to pay for it"
+        ],
+        correct: 1
+      },
+      {
+        prompt: "Как сказать: «Он пытается найти больше времени для английского»?",
+        hint: "He + try превращается в He tries",
+        options: [
+          "He try to find more time for English",
+          "He tries find more time for English",
+          "He tries to find more time for English",
+          "He need to find more time for English"
+        ],
+        correct: 2
+      }
+    ];
+
+    // ==========================================
+    // 2. ЗВУКОВОЙ СИНТЕЗАТОР (Web Audio API)
+    // ==========================================
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playSound(type) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+
+      if (type === 'shoot') {
+        // Звук выстрела винтовки
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(35, now + 0.14);
+
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } else if (type === 'hit') {
+        // Звук хитмаркера / хэдшота
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(880, now);
+        osc.frequency.exponentialRampToValueAtTime(1320, now + 0.12);
+
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.14);
+      } else if (type === 'hurt') {
+        // Звук получения урона
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.linearRampToValueAtTime(65, now + 0.3);
+
+        gain.gain.setValueAtTime(0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.32);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.32);
+      } else if (type === 'win') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.1);
+          gain.gain.setValueAtTime(0.22, now + i * 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + i * 0.1 + 0.3);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + i * 0.1);
+          osc.stop(now + i * 0.1 + 0.3);
+        });
+      }
+    }
+
+    // ==========================================
+    // 3. ИГРОВОЙ ДВИЖОК И ЛОГИКА
+    // ==========================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let width = canvas.width = window.innerWidth;
+    let height = canvas.height = window.innerHeight;
+
+    window.addEventListener('resize', () => {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    });
+
+    // Состояние игры
+    const TOTAL_REGULAR_ENEMIES = 5;
+    let gameState = 'START'; // START, PLAYING, QUIZ, GAMEOVER, VICTORY
+    let lives = 3;
+    let score = 0;
+    let enemiesDefeated = 0;
+    let isBossPhase = false;
+    let bossHp = 5;
+    const bossMaxHp = 5;
+
+    // Камера и прицел
+    let cameraX = 0;
+    let crosshairX = width / 2;
+    let crosshairY = height / 2;
+    let recoilOffset = 0;
+    let muzzleFlash = 0;
+    let hitMarkerTimer = 0;
+
+    // Управление
+    const keys = { left: false, right: false };
+
+    // Перемешанная колода вопросов без повторений
+    let questionDeck = [];
+
+    function refillQuestionDeck() {
+      questionDeck = [...LESSON_12_QUESTIONS].sort(() => Math.random() - 0.5);
+    }
+
+    function getNextQuestion() {
+      if (questionDeck.length === 0) refillQuestionDeck();
+      return questionDeck.pop();
+    }
+
+    // Частицы (искры, дым, гильзы)
+    let particles = [];
+
+    function spawnParticles(x, y, color, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 2 + Math.random() * 6;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 2,
+          life: 1.0,
+          color,
+          size: 3 + Math.random() * 4
+        });
+      }
+    }
+
+    // Текущий противник на карте
+    let enemy = null;
+
+    function spawnEnemy() {
+      const isBoss = enemiesDefeated >= TOTAL_REGULAR_ENEMIES;
+      isBossPhase = isBoss;
+
+      if (isBoss) {
+        bossHp = bossMaxHp;
+        document.getElementById('boss-bar-container').style.display = 'block';
+        updateBossHUD();
+        addKillfeed('⚠️ ВНИМАНИЕ! На арену вышел БОСС!');
+      } else {
+        document.getElementById('boss-bar-container').style.display = 'none';
+      }
+
+      const worldX = (Math.random() - 0.5) * 380;
+      enemy = {
+        worldX,
+        yOffset: 0,
+        scale: isBoss ? 1.38 : 1.0,
+        isBoss,
+        moveDir: Math.random() > 0.5 ? 1 : -1,
+        speed: isBoss ? 1.5 : 1.8 + enemiesDefeated * 0.25,
+        bobPhase: 0,
+        flashWhite: 0
+      };
+
+      updateHUD();
+    }
+
+    function updateHUD() {
+      document.getElementById('lives-display').textContent =
+        '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
+      document.getElementById('score-display').textContent = score;
+      document.getElementById('stage-display').textContent = isBossPhase
+        ? 'BOSS'
+        : `${enemiesDefeated + 1} / ${TOTAL_REGULAR_ENEMIES + 1}`;
+    }
+
+    function updateBossHUD() {
+      document.getElementById('boss-hp-text').textContent = `${bossHp} / ${bossMaxHp}`;
+      document.getElementById('boss-hp-fill').style.width = `${(bossHp / bossMaxHp) * 100}%`;
+    }
+
+    function addKillfeed(text) {
+      const feed = document.getElementById('killfeed');
+      const item = document.createElement('div');
+      item.className = 'kill-item';
+      item.textContent = text;
+      feed.appendChild(item);
+      setTimeout(() => item.remove(), 3000);
+    }
+
+    function triggerDamageFlash() {
+      const flash = document.getElementById('damage-flash');
+      flash.style.opacity = '1';
+      setTimeout(() => {
+        flash.style.opacity = '0';
+      }, 280);
+    }
+
+    // ==========================================
+    // 4. ОТРИСОВКА КАРТЫ И БОЙЦА В СТИЛЕ CS:GO
+    // ==========================================
+    function drawBackground() {
+      // Небо (Dust / Mirage атмосфера)
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, height * 0.62);
+      skyGrad.addColorStop(0, '#1b263b');
+      skyGrad.addColorStop(0.55, '#415a77');
+      skyGrad.addColorStop(1, '#e09f3e');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, height * 0.62);
+
+      // Солнце / дымка
+      ctx.fillStyle = 'rgba(255, 224, 130, 0.18)';
+      ctx.beginPath();
+      ctx.arc(width * 0.72 - cameraX * 0.15, height * 0.24, 90, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Дальние здания (параллакс)
+      const horizonY = height * 0.6;
+      ctx.fillStyle = '#2b2d42';
+      for (let i = -3; i <= 5; i++) {
+        const bx = i * 240 - cameraX * 0.35 + width * 0.3;
+        const bh = 90 + ((Math.abs(i * 37) % 70));
+        ctx.fillRect(bx, horizonY - bh, 190, bh);
+
+        // Окна
+        ctx.fillStyle = 'rgba(255, 195, 0, 0.25)';
+        ctx.fillRect(bx + 25, horizonY - bh + 20, 22, 30);
+        ctx.fillRect(bx + 75, horizonY - bh + 20, 22, 30);
+        ctx.fillStyle = '#2b2d42';
+      }
+
+      // Земля (песчаная арена Dust II)
+      const groundGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+      groundGrad.addColorStop(0, '#9c6644');
+      groundGrad.addColorStop(0.4, '#7f5539');
+      groundGrad.addColorStop(1, '#3d2b1f');
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, horizonY, width, height - horizonY);
+
+      // Перспективная сетка плитки на земле
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.lineWidth = 2;
+      for (let i = -8; i <= 8; i++) {
+        ctx.beginPath();
+        ctx.moveTo(width / 2 + i * 80 - cameraX * 0.6, horizonY);
+        ctx.lineTo(width / 2 + i * 260 - cameraX * 1.4, height);
+        ctx.stroke();
+      }
+
+      // Тактические ящики (укрытия слева и справа)
+      drawCrate(width * 0.16 - cameraX * 0.85, horizonY + 15, 115, 95);
+      drawCrate(width * 0.82 - cameraX * 0.85, horizonY + 25, 130, 105);
+    }
+
+    function drawCrate(x, y, w, h) {
+      ctx.fillStyle = '#582f0e';
+      ctx.fillRect(x - w / 2, y - h, w, h);
+      ctx.strokeStyle = '#331a00';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x - w / 2, y - h, w, h);
+
+      // Диагональная доска ящика
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2, y - h);
+      ctx.lineTo(x + w / 2, y);
+      ctx.stroke();
+
+      // Маркировка A / B
+      ctx.fillStyle = 'rgba(255, 183, 3, 0.65)';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('SITE A', x - 26, y - h / 2 + 6);
+    }
+
+    function getEnemyScreenBounds() {
+      if (!enemy) return null;
+      const horizonY = height * 0.62;
+      const screenX = width / 2 + enemy.worldX - cameraX;
+      const bob = Math.sin(enemy.bobPhase) * 5;
+      const screenY = horizonY + 55 + bob;
+      const s = enemy.scale * Math.min(1.15, Math.max(0.75, width / 950));
+
+      return {
+        x: screenX,
+        y: screenY,
+        w: 96 * s,
+        h: 195 * s,
+        s
+      };
+    }
+
+    function drawEnemy() {
+      const b = getEnemyScreenBounds();
+      if (!b) return;
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.scale(b.s, b.s);
+
+      // Тень под ногами
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 44, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const primaryArmor = enemy.isBoss ? '#6a040f' : '#2b3a4a';
+      const secondaryArmor = enemy.isBoss ? '#d00000' : '#415a77';
+      const visorColor = enemy.isBoss ? '#ffba08' : '#00f5d4';
+
+      // Ноги
+      ctx.fillStyle = '#1b263b';
+      ctx.fillRect(-24, -65, 18, 68);
+      ctx.fillRect(6, -65, 18, 68);
+
+      // Бронежилет / торс
+      ctx.fillStyle = primaryArmor;
+      ctx.beginPath();
+      ctx.roundRect(-34, -138, 68, 76, 10);
+      ctx.fill();
+
+      // Нагрудная пластина
+      ctx.fillStyle = secondaryArmor;
+      ctx.fillRect(-24, -128, 48, 46);
+
+      // Наплечники (у Босса массивные)
+      ctx.fillStyle = enemy.isBoss ? '#9d0208' : '#334155';
+      ctx.beginPath();
+      ctx.arc(-36, -126, enemy.isBoss ? 18 : 13, 0, Math.PI * 2);
+      ctx.arc(36, -126, enemy.isBoss ? 18 : 13, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Шлем / Голова
+      ctx.fillStyle = enemy.isBoss ? '#370617' : '#1e293b';
+      ctx.beginPath();
+      ctx.arc(0, -162, enemy.isBoss ? 25 : 21, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Тактический визор (очки)
+      ctx.fillStyle = visorColor;
+      ctx.fillRect(-15, -168, 30, 9);
+
+      // Оружие в руках противника
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-10, -110, 56, 11);
+      ctx.fillRect(10, -102, 10, 18);
+
+      // Полоска над головой
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.fillRect(-42, -206, 84, 16);
+      ctx.fillStyle = enemy.isBoss ? '#ff4d6d' : '#ffb703';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(enemy.isBoss ? `BOSS (${bossHp} HP)` : 'TARGET', 0, -194);
+
+      ctx.restore();
+    }
+
+    function drawWeaponAndCrosshair() {
+      // Оружие от первого лица (справа снизу, стиль M4A4/AK-47)
+      const gunX = width * 0.72 + (crosshairX - width / 2) * 0.14;
+      const gunY = height - 10 + recoilOffset;
+
+      ctx.save();
+      ctx.translate(gunX, gunY);
+
+      // Ствол и корпус винтовки
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.moveTo(-35, 20);
+      ctx.lineTo(-95, -135);
+      ctx.lineTo(-72, -142);
+      ctx.lineTo(28, 20);
+      ctx.closePath();
+      ctx.fill();
+
+      // Тактические золотые вставки (скин Asiimov / Gold)
+      ctx.fillStyle = '#ffb703';
+      ctx.beginPath();
+      ctx.moveTo(-55, -35);
+      ctx.lineTo(-82, -102);
+      ctx.lineTo(-68, -107);
+      ctx.lineTo(-32, -35);
+      ctx.closePath();
+      ctx.fill();
+
+      // Коллиматорный прицел на оружии
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-68, -92, 26, 16);
+
+      // Вспышка при выстреле
+      if (muzzleFlash > 0) {
+        ctx.fillStyle = 'rgba(255, 214, 10, 0.9)';
+        ctx.beginPath();
+        ctx.arc(-86, -144, 34 * muzzleFlash, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-86, -144, 16 * muzzleFlash, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+
+      // Динамический прицел CS:GO
+      const spread = 8 + recoilOffset * 0.6;
+      const isHoveringEnemy = checkCrosshairOnEnemy();
+      ctx.strokeStyle = isHoveringEnemy ? '#ff2a55' : '#00ff66';
+      ctx.lineWidth = 2.5;
+
+      // 4 риски прицела
+      ctx.beginPath();
+      ctx.moveTo(crosshairX - spread - 10, crosshairY);
+      ctx.lineTo(crosshairX - spread, crosshairY);
+
+      ctx.moveTo(crosshairX + spread, crosshairY);
+      ctx.lineTo(crosshairX + spread + 10, crosshairY);
+
+      ctx.moveTo(crosshairX, crosshairY - spread - 10);
+      ctx.lineTo(crosshairX, crosshairY - spread);
+
+      ctx.moveTo(crosshairX, crosshairY + spread);
+      ctx.lineTo(crosshairX, crosshairY + spread + 10);
+      ctx.stroke();
+
+      // Центральная точка
+      ctx.fillStyle = isHoveringEnemy ? '#ff2a55' : '#00ff66';
+      ctx.fillRect(crosshairX - 1.5, crosshairY - 1.5, 3, 3);
+
+      // Крестик попадания (Hitmarker)
+      if (hitMarkerTimer > 0) {
+        ctx.strokeStyle = '#ffbe0b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(crosshairX - 14, crosshairY - 14);
+        ctx.lineTo(crosshairX - 5, crosshairY - 5);
+        ctx.moveTo(crosshairX + 14, crosshairY - 14);
+        ctx.lineTo(crosshairX + 5, crosshairY - 5);
+        ctx.moveTo(crosshairX - 14, crosshairY + 14);
+        ctx.lineTo(crosshairX - 5, crosshairY + 5);
+        ctx.moveTo(crosshairX + 14, crosshairY + 14);
+        ctx.lineTo(crosshairX + 5, crosshairY + 5);
+        ctx.stroke();
+      }
+    }
+
+    function checkCrosshairOnEnemy() {
+      const b = getEnemyScreenBounds();
+      if (!b) return false;
+      return (
+        crosshairX >= b.x - b.w * 0.48 &&
+        crosshairX <= b.x + b.w * 0.48 &&
+        crosshairY >= b.y - b.h &&
+        crosshairY <= b.y + 10
+      );
+    }
+
+    // ==========================================
+    // 5. ВЫСТРЕЛ И ОКНО ВОПРОСА
+    // ==========================================
+    function fireWeapon(targetX = crosshairX, targetY = crosshairY) {
+      if (gameState !== 'PLAYING') return;
+
+      crosshairX = targetX;
+      crosshairY = targetY;
+
+      initAudio();
+      playSound('shoot');
+      recoilOffset = 22;
+      muzzleFlash = 1.0;
+
+      spawnParticles(crosshairX, crosshairY, '#ffb703', 8);
+
+      if (checkCrosshairOnEnemy()) {
+        hitMarkerTimer = 15;
+        spawnParticles(crosshairX, crosshairY, '#ff4d6d', 18);
+        openQuizModal();
+      } else {
+        addKillfeed('Мимо! Наведите прицел на цель.');
+      }
+    }
+
+    function openQuizModal() {
+      gameState = 'QUIZ';
+      const q = getNextQuestion();
+      const modal = document.getElementById('quiz-modal');
+      const badge = document.getElementById('quiz-badge');
+      const promptEl = document.getElementById('quiz-prompt');
+      const hintEl = document.getElementById('quiz-hint');
+      const optionsEl = document.getElementById('options-container');
+
+      if (isBossPhase) {
+        badge.className = 'quiz-badge boss-badge';
+        badge.textContent = `🔥 УДАР ПО БОССУ (${bossMaxHp - bossHp + 1} / ${bossMaxHp})`;
+      } else {
+        badge.className = 'quiz-badge';
+        badge.textContent = '🎯 ТОЧНОЕ ПОПАДАНИЕ! ОТВЕТЬТЕ НА ВОПРОС';
+      }
+
+      promptEl.textContent = q.prompt;
+      hintEl.textContent = `Подсказка: ${q.hint}`;
+      optionsEl.innerHTML = '';
+
+      const letters = ['A', 'B', 'C', 'D'];
+      q.options.forEach((optText, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'option-btn';
+        btn.innerHTML = `<span class="option-key">${letters[idx]}</span><span>${optText}</span>`;
+        btn.onclick = () => handleAnswer(idx === q.correct, btn, q.correct);
+        optionsEl.appendChild(btn);
+      });
+
+      modal.style.display = 'flex';
+    }
+
+    function handleAnswer(isCorrect, clickedBtn, correctIndex) {
+      const buttons = document.querySelectorAll('.option-btn');
+      buttons.forEach(b => (b.style.pointerEvents = 'none'));
+
+      if (isCorrect) {
+        clickedBtn.classList.add('correct');
+        playSound('hit');
+        score += isBossPhase ? 250 : 150;
+
+        setTimeout(() => {
+          document.getElementById('quiz-modal').style.display = 'none';
+
+          if (isBossPhase) {
+            bossHp--;
+            updateBossHUD();
+            addKillfeed(`💥 Критический урон Боссу! Осталось HP: ${bossHp}`);
+
+            if (bossHp <= 0) {
+              endGame(true);
+              return;
+            } else {
+              // Босс отпрыгивает в сторону
+              enemy.worldX = (Math.random() - 0.5) * 340;
+              gameState = 'PLAYING';
+              updateHUD();
+            }
+          } else {
+            enemiesDefeated++;
+            addKillfeed(`🎯 Противник нейтрализован! (+150)`);
+            gameState = 'PLAYING';
+            spawnEnemy();
+          }
+        }, 650);
+      } else {
+        clickedBtn.classList.add('wrong');
+        buttons[correctIndex].classList.add('correct');
+        playSound('hurt');
+        triggerDamageFlash();
+
+        lives--;
+        updateHUD();
+
+        setTimeout(() => {
+          document.getElementById('quiz-modal').style.display = 'none';
+
+          if (lives <= 0) {
+            endGame(false);
+          } else {
+            addKillfeed(`❌ Ошибка! Потеряна 1 жизнь. Осталось: ${lives} ❤️`);
+            gameState = 'PLAYING';
+          }
+        }, 1100);
+      }
+    }
+
+    function endGame(isVictory) {
+      gameState = isVictory ? 'VICTORY' : 'GAMEOVER';
+      document.getElementById('boss-bar-container').style.display = 'none';
+      const endScreen = document.getElementById('end-screen');
+      const endTitle = document.getElementById('end-title');
+      const endSubtitle = document.getElementById('end-subtitle');
+
+      if (isVictory) {
+        playSound('win');
+        endTitle.textContent = 'COUNTER-TERRORISTS WIN!';
+        endTitle.style.background = 'linear-gradient(90deg, #4ade80, #22c55e)';
+        endTitle.style.webkitBackgroundClip = 'text';
+        endSubtitle.textContent =
+          'Поздравляем! Вы с братом победили Босса и отлично закрепили Урок №12!';
+      } else {
+        endTitle.textContent = 'МИССИЯ ПРОВАЛЕНА';
+        endTitle.style.background = 'linear-gradient(90deg, #f87171, #ef4444)';
+        endTitle.style.webkitBackgroundClip = 'text';
+        endSubtitle.textContent =
+          'Закончились жизни! Повторите фразы из Урока №12 и попробуйте снова.';
+      }
+
+      document.getElementById('final-score').textContent = score;
+      endScreen.style.display = 'flex';
+    }
+
+    function startNewGame() {
+      initAudio();
+      lives = 3;
+      score = 0;
+      enemiesDefeated = 0;
+      isBossPhase = false;
+      cameraX = 0;
+      particles = [];
+      refillQuestionDeck();
+
+      document.getElementById('start-screen').style.display = 'none';
+      document.getElementById('end-screen').style.display = 'none';
+      document.getElementById('quiz-modal').style.display = 'none';
+
+      gameState = 'PLAYING';
+      spawnEnemy();
+    }
+
+    // ==========================================
+    // 6. ИГРОВОЙ ЦИКЛ (60 FPS)
+    // ==========================================
+    function gameLoop() {
+      ctx.clearRect(0, 0, width, height);
+
+      if (gameState === 'PLAYING' || gameState === 'QUIZ') {
+        // Движение камеры игроком
+        if (gameState === 'PLAYING') {
+          if (keys.left) cameraX = Math.max(-260, cameraX - 5);
+          if (keys.right) cameraX = Math.min(260, cameraX + 5);
+
+          // Движение противника по арене
+          if (enemy) {
+            enemy.bobPhase += 0.08;
+            enemy.worldX += enemy.moveDir * enemy.speed;
+            if (enemy.worldX > 250) enemy.moveDir = -1;
+            if (enemy.worldX < -250) enemy.moveDir = 1;
+          }
+        }
+
+        // Затухание эффектов
+        if (recoilOffset > 0) recoilOffset = Math.max(0, recoilOffset - 2);
+        if (muzzleFlash > 0) muzzleFlash = Math.max(0, muzzleFlash - 0.18);
+        if (hitMarkerTimer > 0) hitMarkerTimer--;
+
+        drawBackground();
+        drawEnemy();
+
+        // Отрисовка частиц
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.25;
+          p.life -= 0.04;
+
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+
+          ctx.globalAlpha = p.life;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.size, p.size);
+          ctx.globalAlpha = 1;
+        }
+
+        drawWeaponAndCrosshair();
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // ==========================================
+    // 7. ОБРАБОТЧИКИ СОБЫТИЙ (ПК + МОБИЛЬНЫЕ)
+    // ==========================================
+    document.getElementById('start-btn').addEventListener('click', startNewGame);
+    document.getElementById('restart-btn').addEventListener('click', startNewGame);
+
+    // Мышь (ПК)
+    canvas.addEventListener('mousemove', e => {
+      if (gameState !== 'PLAYING') return;
+      crosshairX = e.clientX;
+      crosshairY = e.clientY;
+    });
+
+    canvas.addEventListener('mousedown', e => {
+      if (gameState !== 'PLAYING') return;
+      fireWeapon(e.clientX, e.clientY);
+    });
+
+    // Сенсорный экран (Телефон)
+    canvas.addEventListener('touchstart', e => {
+      if (gameState !== 'PLAYING') return;
+      const touch = e.touches[0];
+      fireWeapon(touch.clientX, touch.clientY);
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', e => {
+      if (gameState !== 'PLAYING') return;
+      const touch = e.touches[0];
+      crosshairX = touch.clientX;
+      crosshairY = touch.clientY;
+    }, { passive: true });
+
+    // Клавиатура (ПК)
+    window.addEventListener('keydown', e => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+      if (e.code === 'Space' && gameState === 'PLAYING') fireWeapon();
+    });
+
+    window.addEventListener('keyup', e => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    });
+
+    // Экранные кнопки для телефона
+    const btnLeft = document.getElementById('btn-left');
+    const btnRight = document.getElementById('btn-right');
+    const fireBtn = document.getElementById('fire-btn');
+
+    btnLeft.addEventListener('touchstart', e => { e.preventDefault(); keys.left = true; });
+    btnLeft.addEventListener('touchend', e => { e.preventDefault(); keys.left = false; });
+
+    btnRight.addEventListener('touchstart', e => { e.preventDefault(); keys.right = true; });
+    btnRight.addEventListener('touchend', e => { e.preventDefault(); keys.right = false; });
+
+    fireBtn.addEventListener('touchstart', e => {
+      e.preventDefault();
+      // На телефоне кнопка FIRE автоматически доводит прицел на врага, если он рядом, или стреляет по текущему прицелу
+      const b = getEnemyScreenBounds();
+      if (b) {
+        fireWeapon(b.x, b.y - b.h * 0.55);
+      } else {
+        fireWeapon();
+      }
+    });
+
+    // Запуск анимации
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
